@@ -41,7 +41,8 @@ relative, so nothing is set here).
    a dog and a parrot both went that way; named, they were kept in every style tried. An animal on
    its own (no people) is dressed in the style's clothes.
 2. **The words.** Picture models can't spell small text (a trial on 2026-12-13 garbled every
-   tagline), so `Lettering`, `Sheet` draws the title, tagline and small print with Java2D: the title in the
+   tagline), so `Lettering` draws the title, tagline and small print with Java2D (`Sheet` leaves a picture
+   without words as it is): the title in the
    style's font and colour, as large as fits in at most three lines and a fifth of the height, at
    the head or the foot as the style says; the head and foot are shaded so light letters read on
    any picture. The fonts are ones macOS has (Impact, Futura, Didot, ...); elsewhere Java falls
