@@ -45,7 +45,8 @@ class PosterJobsTest {
     final Held held = new Held();
     final PosterJobs jobs = new PosterJobs(art, store, held);
     final Poster poster =
-        new Poster(Pictures.ID, "action", "The Title", "", "", 2, false, "On a boat", Pictures.NOW);
+        new Poster(
+            Pictures.ID, "action", "The Title", "", "", 2, "", 0, false, "On a boat", Pictures.NOW);
     when(art.paint(any(), any())).thenReturn(ART);
 
     jobs.submit(poster, style, PHOTO);
@@ -70,9 +71,13 @@ class PosterJobsTest {
     when(art.paint(any(), any())).thenThrow(new IOException("down"));
     jobs.submit(Pictures.poster("One", "", ""), style, PHOTO);
     jobs.submit(
-        new Poster(SECOND, "action", "Two", "", "", 1, false, "", Pictures.NOW), style, PHOTO);
+        new Poster(SECOND, "action", "Two", "", "", 1, "", 0, false, "", Pictures.NOW),
+        style,
+        PHOTO);
     jobs.submit(
-        new Poster("third", "action", "Three", "", "", 1, false, "", Pictures.NOW), style, PHOTO);
+        new Poster("third", "action", "Three", "", "", 1, "", 0, false, "", Pictures.NOW),
+        style,
+        PHOTO);
     assertThat(jobs.waiting()).isEqualTo(3);
     assertThat(jobs.unfinished()).containsExactlyInAnyOrder(Pictures.ID, SECOND, "third");
     assertThat(jobs.ahead(SECOND)).isEqualTo(2);

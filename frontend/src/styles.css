@@ -134,7 +134,7 @@ input[type="file"] { display: block; width: 100%; font: inherit; margin-bottom: 
 .wall-poster img { display: block; width: 100%; aspect-ratio: 1024 / 1504; object-fit: cover; background: #2a2521; }
 .wall-poster span { display: block; padding: 8px 10px; font-size: 13px; font-weight: 600; }
 .btn-danger { color: #a33a2a; }
-.choices.people { grid-template-columns: repeat(5, 1fr); }
+.choices.people { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); }
 .choices.people + .hint { margin-top: 8px; }
 .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; cursor: pointer; }
 .check input { width: 18px; height: 18px; }

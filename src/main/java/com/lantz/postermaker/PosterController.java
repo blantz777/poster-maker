@@ -99,7 +99,10 @@ public class PosterController {
    *
    * @param photo a photo of whoever the poster shows (JPEG, PNG, or anything else Java reads)
    * @param style the kind of poster
-   * @param people how many people the photo shows, 1 to 5 (5 for more)
+   * @param people how many people the photo shows, 0 to 5 (5 for more); 0 only beside an animal
+   * @param animal the kind of animal in the photo: dog, cat, bird or pet (any other); empty or
+   *     missing for none
+   * @param animals how many of them, 1 to 3 (3 for more); 1 when missing
    * @param hats whether someone in the photo wears a hat that should stay on
    * @param title the big words
    * @param tagline the line with them (optional)
@@ -112,6 +115,8 @@ public class PosterController {
       @RequestParam(required = false) final @Nullable MultipartFile photo,
       @RequestParam(required = false) final @Nullable String style,
       @RequestParam(required = false) final @Nullable Integer people,
+      @RequestParam(required = false) final @Nullable String animal,
+      @RequestParam(required = false) final @Nullable Integer animals,
       @RequestParam(required = false) final @Nullable Boolean hats,
       @RequestParam(required = false) final @Nullable String title,
       @RequestParam(required = false) final @Nullable String tagline,
@@ -120,9 +125,18 @@ public class PosterController {
       throws IOException {
     final Optional<Style> chosen = Catalog.style(clean(style, TITLE_MAX));
     if (chosen.isEmpty()) return problem("Please choose a kind of poster.");
-    if (people == null || people < 1 || people > Catalog.MAX_PEOPLE) {
+    if (people == null || people < 0 || people > Catalog.MAX_PEOPLE) {
       return problem("Please say how many people are in the photo.");
     }
+    final String pet = clean(animal, TITLE_MAX);
+    if (!pet.isEmpty() && !Catalog.ANIMALS.contains(pet)) {
+      return problem("Please say what kind of animal is in the photo.");
+    }
+    if (people == 0 && pet.isEmpty()) {
+      return problem("Please say who is in the photo: at least one person or an animal.");
+    }
+    final int pets =
+        pet.isEmpty() ? 0 : Math.clamp(animals == null ? 1 : animals, 1, Catalog.MAX_ANIMALS);
     final String heading = clean(title, TITLE_MAX);
     if (heading.isEmpty()) return problem("Please give the poster a title.");
     if (photo == null || photo.isEmpty()) return problem("Please choose a photo.");
@@ -159,6 +173,8 @@ public class PosterController {
             clean(tagline, TAGLINE_MAX),
             clean(credit, CREDIT_MAX),
             people,
+            pet,
+            pets,
             Boolean.TRUE.equals(hats),
             clean(about, ABOUT_MAX),
             clock.instant());

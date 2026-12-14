@@ -58,7 +58,8 @@ class PosterStoreTest {
   void listsNewestFirstAndSkipsWhatItCantRead() throws IOException {
     final Poster older = Pictures.poster("Older", "", "");
     final Poster newer =
-        new Poster(OTHER, "western", "Newer", "", "", 2, false, "", Pictures.NOW.plusSeconds(60));
+        new Poster(
+            OTHER, "western", "Newer", "", "", 2, "", 0, false, "", Pictures.NOW.plusSeconds(60));
     store().save(older, new byte[] {1}, new byte[] {2});
     store().save(newer, new byte[] {1}, new byte[] {2});
     Files.createDirectories(dir.resolve("posters").resolve("empty"));
@@ -90,5 +91,19 @@ class PosterStoreTest {
     assertThat(dir.resolve("posters").resolve(Pictures.ID)).doesNotExist();
     assertThat(store().all()).isEmpty();
     assertThat(store().delete(Pictures.ID)).isFalse();
+  }
+
+  @Test
+  void aPosterKeptBeforeAnimalsHasNone() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    store.save(Pictures.poster("Old", "", ""), Pictures.png(4, 4), Pictures.png(4, 4));
+    final java.nio.file.Path json = dir.resolve(Pictures.ID).resolve("poster.json");
+    java.nio.file.Files.writeString(
+        json, java.nio.file.Files.readString(json).replaceAll("\"animal\":\"[^\"]*\",", ""));
+    assertThat(java.nio.file.Files.readString(json)).doesNotContain("\"animal\":");
+    final Poster kept = store.find(Pictures.ID).orElseThrow();
+    assertThat(kept.animal()).isNull();
+    assertThat(kept.pet()).isEmpty();
+    assertThat(Pictures.poster("New", "", "").pet()).isEmpty();
   }
 }

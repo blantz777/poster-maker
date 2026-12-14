@@ -1,7 +1,7 @@
 # Poster Maker
 
-A poster from a photo and a few words, in three steps: choose a photo of one person or a few and
-say how many people are in it; pick a kind of poster (action thriller, romantic comedy, western,
+A poster from a photo and a few words, in three steps: choose a photo of one person or a few, a pet, or both, and
+say how many people and which animals are in it; pick a kind of poster (action thriller, romantic comedy, western,
 magazine cover, ...); type a title, and optionally a tagline and a line of small print. The people in the photo are painted into the scene, and the
 words are lettered on the picture exactly as typed.
 
@@ -23,7 +23,10 @@ relative, so nothing is set here).
    model added and dropped people (2026-12-13); a hat is kept on when the maker says someone
    wears one, since a model that takes a hat off makes up the hair under it and a different face
    with it, while naming hats when nobody wears one puts one on somebody; and glasses are never
-   named, since that puts a pair on everyone (2026-12-14).
+   named, since that puts a pair on everyone (2026-12-14). An animal has to be named too, with how
+   many: the model leaves out whatever "exactly this one person and nobody else" does not cover, and
+   a dog and a parrot both went that way; named, they were kept in every style tried. An animal on
+   its own (no people) is dressed in the style's clothes.
 2. **The words.** Picture models can't spell small text (a trial on 2026-12-13 garbled every
    tagline), so `Lettering` draws the title, tagline and small print with Java2D: the title in the
    style's font and colour, as large as fits in at most three lines and a fifth of the height, at
@@ -70,7 +73,7 @@ default): that header is what tells an outside visitor from the home network.
 | | |
 |---|---|
 | `GET /api/choices` | the styles (`id`, `label`, `emoji`) and the fields' limits |
-| `POST /api/posters` | multipart: `photo`, `style`, `people` (1 to 5; 5 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
+| `POST /api/posters` | multipart: `photo`, `style`, `people` (0 to 5; 5 means more; 0 only with an animal), `animal`? (`dog`, `cat`, `bird`, or `pet` for any other), `animals`? (how many, 1 to 3; 3 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
 | `GET /api/posters/{id}` | `stage` `WAITING` (with `ahead`), `PAINTING`, `DONE` (with the words) or `FAILED` (with `error`) |
 | `GET /api/posters` | the posters made, newest first, each with `by` and `mine` |
 | `GET /api/posters/{id}/image` | the poster, PNG |

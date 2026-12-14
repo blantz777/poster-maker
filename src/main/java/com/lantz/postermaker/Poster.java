@@ -1,6 +1,7 @@
 package com.lantz.postermaker;
 
 import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A poster as kept.
@@ -10,7 +11,11 @@ import java.time.Instant;
  * @param title the big words
  * @param tagline the line under or over them; empty for none
  * @param credit the small line at the very foot ("A film by ..."); empty for none
- * @param people how many people the photo showed (0 for a poster kept before this was asked)
+ * @param people how many people the photo showed (0 for none beside an animal, and for a poster
+ *     kept before this was asked)
+ * @param animal the kind of animal the photo showed ({@link Catalog#ANIMALS}); empty or missing for
+ *     none
+ * @param animals how many of them
  * @param hats whether someone in the photo wore a hat that was to stay on
  * @param about what the maker asked the picture to bring out; empty for nothing
  * @param created when it was asked for
@@ -22,12 +27,20 @@ public record Poster(
     String tagline,
     String credit,
     int people,
+    @Nullable String animal,
+    int animals,
     boolean hats,
     String about,
     Instant created) {
 
   /** The same poster with other words. */
   public Poster worded(final String newTitle, final String newTagline, final String newCredit) {
-    return new Poster(id, style, newTitle, newTagline, newCredit, people, hats, about, created);
+    return new Poster(
+        id, style, newTitle, newTagline, newCredit, people, animal, animals, hats, about, created);
+  }
+
+  /** The kind of animal the photo showed; empty for none, also for a poster kept before animals. */
+  public String pet() {
+    return animal == null ? "" : animal;
   }
 }

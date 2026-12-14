@@ -70,6 +70,8 @@ function maker(headers = {}) {
 
 let style = null
 let people = null
+let animal = ''
+let animals = '1'
 let step = 1
 let current = null
 let run = 0
@@ -108,7 +110,8 @@ async function body(res) {
 
 /** Which steps are filled in: each "Next" needs its own, sending needs all three. */
 function ready() {
-  const photo = Boolean(el('photo').files?.[0] && people)
+  // Somebody has to be in it: at least one person, or an animal.
+  const photo = Boolean(el('photo').files?.[0] && people !== null && (people !== '0' || animal))
   el('btn-next-1').disabled = !photo
   el('btn-next-2').disabled = !style
   el('btn-make').disabled = !(photo && style && el('title').value.trim())
@@ -154,6 +157,18 @@ function count(n) {
   ready()
 }
 
+function pet(kind) {
+  animal = kind
+  for (const b of el('animal').children) b.classList.toggle('selected', b.dataset.animal === kind)
+  el('animal-count-box').classList.toggle('hidden', !kind)
+  ready()
+}
+
+function pets(n) {
+  animals = n
+  for (const b of el('animal-count').children) b.classList.toggle('selected', b.dataset.animals === n)
+}
+
 function home() {
   run++
   rest()
@@ -169,6 +184,10 @@ async function make(e) {
   form.append('photo', el('photo').files[0])
   form.append('style', style)
   form.append('people', people)
+  if (animal) {
+    form.append('animal', animal)
+    form.append('animals', animals)
+  }
   form.append('hats', el('hats').checked)
   for (const field of ['title', 'tagline', 'credit', 'about']) form.append(field, el(field).value.trim())
   el('btn-make').disabled = true
@@ -346,6 +365,14 @@ export async function start() {
   el('people').addEventListener('click', e => {
     const b = e.target.closest('.choice')
     if (b) count(b.dataset.people)
+  })
+  el('animal').addEventListener('click', e => {
+    const b = e.target.closest('.choice')
+    if (b) pet(b.dataset.animal)
+  })
+  el('animal-count').addEventListener('click', e => {
+    const b = e.target.closest('.choice')
+    if (b) pets(b.dataset.animals)
   })
   el('wall').addEventListener('click', e => {
     const b = e.target.closest('.wall-poster')

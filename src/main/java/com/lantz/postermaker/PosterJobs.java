@@ -92,7 +92,15 @@ public class PosterJobs {
     final long start = System.nanoTime();
     try {
       final byte[] painted =
-          art.paint(Catalog.prompt(style, poster.people(), poster.hats(), poster.about()), photo);
+          art.paint(
+              Catalog.prompt(
+                  style,
+                  poster.people(),
+                  poster.pet(),
+                  poster.animals(),
+                  poster.hats(),
+                  poster.about()),
+              photo);
       store.save(poster, painted, Lettering.letter(painted, style, poster));
       jobs.remove(poster.id());
       log.info(

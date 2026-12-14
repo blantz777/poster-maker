@@ -192,30 +192,103 @@ public final class Catalog {
         + "people and nobody else";
   }
 
+  /** The animals a photo may be said to have; "pet" is any other animal. */
+  public static final List<String> ANIMALS = List.of("dog", "cat", "bird", "pet");
+
+  /** The most animals a photo may be said to have; this many means "several". */
+  public static final int MAX_ANIMALS = 3;
+
+  /**
+   * The photo's animals in words: "the dog" and "this one dog", "the two cats" and "these two
+   * cats", "the birds" and "these birds".
+   *
+   * @param animal one of {@link #ANIMALS}
+   * @param count how many, 1 to {@link #MAX_ANIMALS} (which means more)
+   * @param these whether they are pointed at ("this one dog") or just named ("the dog")
+   */
+  static String animals(final String animal, final int count, final boolean these) {
+    final String noun = "pet".equals(animal) ? "animal" : animal;
+    if (count <= 1) return (these ? "this one " : "the ") + noun;
+    return (these ? "these " : "the ") + (count >= MAX_ANIMALS ? "" : "two ") + noun + "s";
+  }
+
+  /** What covers an animal, which is what makes it this animal and not another. */
+  private static String coat(final String animal) {
+    return switch (animal) {
+      case "bird" -> "feathers";
+      case "pet" -> "coat";
+      default -> "fur";
+    };
+  }
+
+  /**
+   * What the picture model is asked to paint, for people alone.
+   *
+   * @param style the kind of poster
+   * @param people how many people the photo shows
+   * @param hats whether someone in the photo wears a hat that should stay on
+   * @param about what the maker wants brought out; empty for nothing
+   */
+  public static String prompt(
+      final Style style, final int people, final boolean hats, final String about) {
+    return prompt(style, people, "", 0, hats, about);
+  }
+
   /**
    * What the picture model is asked to paint. The heads come first and are kept as photographed,
    * hats included: a model left to take a hat off invents the hair under it, and with it a
    * different face. Glasses are never named, since naming them puts a pair on everyone (trials,
-   * 2026-12-14). Only the background and the clothes below the neck change.
+   * 2026-12-14). Only the background and the clothes change.
+   *
+   * <p>An animal has to be named, with how many: the model leaves out whatever "exactly this one
+   * person and nobody else" does not cover, and a dog and a parrot both went that way (trial,
+   * 2026-12-14). An animal alone is dressed in the style's clothes.
    *
    * @param style the kind of poster
-   * @param people how many people the photo shows
+   * @param people how many people the photo shows; 0 for none when it shows an animal (and, for a
+   *     poster kept before animals were asked about, one person)
+   * @param animal the kind of animal in the photo, one of {@link #ANIMALS}; empty for none
+   * @param count how many of them, 1 to {@link #MAX_ANIMALS}
    * @param hats whether someone in the photo wears a hat that should stay on. Said only then:
    *     naming hats where there are none puts one on somebody. Said plainly: adding "nobody else
    *     gets a hat" took the hat off its wearer three times in three
    * @param about what the maker wants brought out; empty for nothing
    */
   public static String prompt(
-      final Style style, final int people, final boolean hats, final String about) {
+      final Style style,
+      final int people,
+      final String animal,
+      final int count,
+      final boolean hats,
+      final String about) {
     final String hat = hats ? HATS : "";
+    final boolean pets = !animal.isEmpty();
+    final boolean alone = pets && people <= 0;
+    // Who is kept, and who the picture shows: the people, the animals, or both.
+    final String kept =
+        alone
+            ? animals(animal, count, false)
+            : heads(people) + (pets ? " and " + animals(animal, count, false) : "");
+    final String shown =
+        alone
+            ? "exactly " + animals(animal, count, true) + " and nobody else"
+            : pets
+                ? who(people).replace(" and nobody else", "")
+                    + " and "
+                    + animals(animal, count, true)
+                    + ", and nobody else"
+                : who(people);
+    final String same =
+        pets ? ", and the same " + coat(animal) + ", markings and colours on each animal" : "";
     final String start =
         style.drawn()
             ? "Redraw the photo as "
                 + style.kind()
                 + ". It shows "
-                + who(people)
+                + shown
                 + ", drawn in that style and still clearly themselves: the same face shapes,"
                 + " expressions, hair and facial hair"
+                + same
                 + hat
                 + ". The background is "
                 + style.place()
@@ -223,15 +296,18 @@ public final class Catalog {
                 + style.clothes()
                 + "."
             : "Keep "
-                + heads(people)
+                + kept
                 + " exactly as they are in the photo: the same faces, the same expressions and"
                 + " the same hair"
+                + same
                 + hat
                 + ". Nothing is added to or taken off anyone's head or face. The picture shows "
-                + who(people)
+                + shown
                 + ". Change only the background, to "
                 + style.place()
-                + ", and the clothes below the neck, to "
+                + ", and "
+                + (pets ? "what they wear" : "the clothes below the neck")
+                + ", to "
                 + style.clothes()
                 + ", in the style of "
                 + style.kind()

@@ -26,7 +26,7 @@ describe('the form', () => {
     await boot()
     expect(visible('panel-form')).toBe(true)
     expect([...document.querySelectorAll('#styles .choice')].map(b => b.dataset.id)).toEqual(['action', 'western'])
-    expect([...document.querySelectorAll('#people .choice')].map(b => b.dataset.people)).toEqual(['1', '2', '3', '4', '5'])
+    expect([...document.querySelectorAll('#people .choice')].map(b => b.dataset.people)).toEqual(['0', '1', '2', '3', '4', '5'])
     expect($('styles').textContent).toContain('🤠')
     expect($('title').maxLength).toBe(60)
     expect($('about').maxLength).toBe(400)
@@ -152,6 +152,51 @@ describe('the wizard', () => {
     $('btn-again').click()
     await flush()
     expect(shown()).toEqual([1])
+  })
+})
+
+describe('animals', () => {
+  it('asks how many only when there is one, and sends both', async () => {
+    const { fetchMock } = await boot({ 'POST /api/posters': reply({ error: 'No.' }, { status: 400 }) })
+    fill()
+    expect(document.querySelector('#animal .selected').dataset.animal).toBe('')
+    expect(visible('animal-count-box')).toBe(false)
+    submit('poster-form')
+    await flush()
+    // No animal: nothing about animals is sent.
+    const plain = calls(fetchMock, 'POST', '/api/posters')[0][1].body
+    expect(plain.has('animal')).toBe(false)
+    expect(plain.has('animals')).toBe(false)
+
+    document.querySelector('[data-animal="dog"]').click()
+    expect(visible('animal-count-box')).toBe(true)
+    expect([...document.querySelectorAll('#animal .selected')].map(b => b.dataset.animal)).toEqual(['dog'])
+    document.querySelector('[data-animals="2"]').click()
+    expect([...document.querySelectorAll('#animal-count .selected')].map(b => b.dataset.animals)).toEqual(['2'])
+    // A click between the buttons changes nothing.
+    $('animal').click()
+    $('animal-count').click()
+    submit('poster-form')
+    await flush()
+    const sent = calls(fetchMock, 'POST', '/api/posters')[1][1].body
+    expect(sent.get('animal')).toBe('dog')
+    expect(sent.get('animals')).toBe('2')
+
+    document.querySelector('[data-animal=""]').click()
+    expect(visible('animal-count-box')).toBe(false)
+  })
+
+  it('takes a photo of an animal alone, but not of nobody', async () => {
+    await boot()
+    choosePhoto('rex.jpg')
+    document.querySelector('[data-people="0"]').click()
+    expect($('btn-next-1').disabled).toBe(true)
+    document.querySelector('[data-animal="cat"]').click()
+    expect($('btn-next-1').disabled).toBe(false)
+    document.querySelector('[data-animal=""]').click()
+    expect($('btn-next-1').disabled).toBe(true)
+    document.querySelector('[data-people="1"]').click()
+    expect($('btn-next-1').disabled).toBe(false)
   })
 })
 

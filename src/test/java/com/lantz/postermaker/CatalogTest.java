@@ -104,6 +104,53 @@ class CatalogTest {
   }
 
   @Test
+  void namesThePhotosAnimals() {
+    assertThat(Catalog.animals("dog", 1, false)).isEqualTo("the dog");
+    assertThat(Catalog.animals("dog", 0, true)).isEqualTo("this one dog");
+    assertThat(Catalog.animals("cat", 2, false)).isEqualTo("the two cats");
+    assertThat(Catalog.animals("cat", 2, true)).isEqualTo("these two cats");
+    assertThat(Catalog.animals("bird", 3, false)).isEqualTo("the birds");
+    assertThat(Catalog.animals("pet", 3, true)).isEqualTo("these animals");
+    assertThat(Catalog.animals("pet", 1, true)).isEqualTo("this one animal");
+  }
+
+  @Test
+  void anAnimalIsNamedSoThatItIsNotLeftOut() {
+    final Style style = Catalog.style("western").orElseThrow();
+    // Without animals the prompt is the people's alone, word for word.
+    assertThat(Catalog.prompt(style, 2, "", 0, true, "x"))
+        .isEqualTo(Catalog.prompt(style, 2, true, "x"));
+    assertThat(Catalog.prompt(style, 1, "dog", 1, false, ""))
+        .startsWith(
+            "Keep this person's head and the dog exactly as they are in the photo: the same"
+                + " faces, the same expressions and the same hair, and the same fur, markings"
+                + " and colours on each animal. Nothing is added to or taken off anyone's head"
+                + " or face. The picture shows exactly this one person and this one dog, and"
+                + " nobody else. Change only the background, to a dusty frontier town at sunset"
+                + " in warm golden light, and what they wear, to long duster coats");
+    assertThat(Catalog.prompt(style, 2, "bird", 2, true, ""))
+        .contains(
+            "Keep both people's heads and the two birds exactly",
+            "the same feathers, markings and colours on each animal, and the same hat on anyone"
+                + " who wears one. Nothing",
+            "shows exactly these two people and these two birds, and nobody else.");
+    // An animal on its own: nobody else is kept or shown.
+    assertThat(Catalog.prompt(style, 0, "cat", 1, false, ""))
+        .startsWith("Keep the cat exactly as they are in the photo")
+        .contains("The picture shows exactly this one cat and nobody else. Change")
+        .doesNotContain("person");
+    assertThat(Catalog.prompt(style, 0, "pet", 3, false, ""))
+        .contains("the same coat, markings", "exactly these animals and nobody else");
+    final Style drawn = Catalog.style("cartoon").orElseThrow();
+    assertThat(Catalog.prompt(drawn, 1, "cat", 1, false, ""))
+        .contains(
+            "It shows exactly this one person and this one cat, and nobody else, drawn in that"
+                + " style",
+            "hair and facial hair, and the same fur, markings and colours on each animal. The"
+                + " background");
+  }
+
+  @Test
   void theFontsAreOnesAMacHas() {
     final Set<String> families =
         Set.of(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());

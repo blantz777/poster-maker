@@ -39,7 +39,7 @@ final class Pictures {
   }
 
   static Poster poster(final String title, final String tagline, final String credit) {
-    return new Poster(ID, "action", title, tagline, credit, 1, false, "", NOW);
+    return new Poster(ID, "action", title, tagline, credit, 1, "", 0, false, "", NOW);
   }
 
   static PosterMakerProperties props(final String url, final String dir) {

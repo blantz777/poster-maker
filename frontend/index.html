@@ -38,8 +38,8 @@
       <div id="step-1">
         <h1 class="question">Put someone on a poster</h1>
         <p class="lead">
-          Start with a photo of one person or a few. They are painted into the scene you pick
-          next, and your words are lettered on it exactly as you type them. The photo is used
+          Start with a photo of one person or a few, a pet, or both. They are painted into the
+          scene you pick next, and your words are lettered on it exactly as you type them. The photo is used
           once to paint the picture and is not kept.
         </p>
 
@@ -49,6 +49,7 @@
 
         <div class="field-label">How many people are in the photo?</div>
         <div class="choices people" id="people">
+          <button type="button" class="choice" data-people="0">None</button>
           <button type="button" class="choice" data-people="1">1</button>
           <button type="button" class="choice" data-people="2">2</button>
           <button type="button" class="choice" data-people="3">3</button>
@@ -56,6 +57,24 @@
           <button type="button" class="choice" data-people="5">5 or more</button>
         </div>
         <div class="hint">Saying how many keeps the painter from adding or leaving out anyone.</div>
+
+        <div class="field-label">Any animals in the photo?</div>
+        <div class="choices people" id="animal">
+          <button type="button" class="choice selected" data-animal="">None</button>
+          <button type="button" class="choice" data-animal="dog">🐶 Dog</button>
+          <button type="button" class="choice" data-animal="cat">🐱 Cat</button>
+          <button type="button" class="choice" data-animal="bird">🐦 Bird</button>
+          <button type="button" class="choice" data-animal="pet">Another</button>
+        </div>
+        <div id="animal-count-box" class="hidden">
+          <div class="field-label">How many?</div>
+          <div class="choices people" id="animal-count">
+            <button type="button" class="choice selected" data-animals="1">1</button>
+            <button type="button" class="choice" data-animals="2">2</button>
+            <button type="button" class="choice" data-animals="3">3 or more</button>
+          </div>
+        </div>
+        <div class="hint">The painter leaves out an animal it isn’t told about. An animal on its own gets the poster’s costume.</div>
         <label class="check"><input type="checkbox" id="hats" /> Someone is wearing a hat or cap, and it should stay on</label>
         <div class="hint">People look most like themselves with their hat left on: the painter has to make up whatever a hat hides.</div>
 
