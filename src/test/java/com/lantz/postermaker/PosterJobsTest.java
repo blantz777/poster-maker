@@ -45,7 +45,7 @@ class PosterJobsTest {
     final Held held = new Held();
     final PosterJobs jobs = new PosterJobs(art, store, held);
     final Poster poster =
-        new Poster(Pictures.ID, "action", "The Title", "", "", 2, "On a boat", Pictures.NOW);
+        new Poster(Pictures.ID, "action", "The Title", "", "", 2, false, "On a boat", Pictures.NOW);
     when(art.paint(any(), any())).thenReturn(ART);
 
     jobs.submit(poster, style, PHOTO);
@@ -54,7 +54,7 @@ class PosterJobsTest {
     assertThat(store.find(Pictures.ID)).isEmpty();
 
     held.runNext();
-    verify(art).paint(Catalog.prompt(style, 2, "On a boat"), PHOTO);
+    verify(art).paint(Catalog.prompt(style, 2, false, "On a boat"), PHOTO);
     assertThat(jobs.get(Pictures.ID)).isEmpty();
     assertThat(jobs.waiting()).isZero();
     assertThat(store.find(Pictures.ID)).contains(poster);
@@ -69,7 +69,8 @@ class PosterJobsTest {
     final PosterJobs jobs = new PosterJobs(art, new PosterStore(dir), held);
     when(art.paint(any(), any())).thenThrow(new IOException("down"));
     jobs.submit(Pictures.poster("One", "", ""), style, PHOTO);
-    jobs.submit(new Poster(SECOND, "action", "Two", "", "", 1, "", Pictures.NOW), style, PHOTO);
+    jobs.submit(
+        new Poster(SECOND, "action", "Two", "", "", 1, false, "", Pictures.NOW), style, PHOTO);
     assertThat(jobs.waiting()).isEqualTo(2);
     assertThat(jobs.ahead(SECOND)).isEqualTo(1);
     assertThat(jobs.ahead("unknown")).isZero();

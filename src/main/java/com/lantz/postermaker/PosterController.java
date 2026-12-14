@@ -94,6 +94,7 @@ public class PosterController {
    * @param photo a photo of whoever the poster shows (JPEG, PNG, or anything else Java reads)
    * @param style the kind of poster
    * @param people how many people the photo shows, 1 to 5 (5 for more)
+   * @param hats whether someone in the photo wears a hat that should stay on
    * @param title the big words
    * @param tagline the line with them (optional)
    * @param credit the small line at the foot (optional)
@@ -105,6 +106,7 @@ public class PosterController {
       @RequestParam(required = false) final @Nullable MultipartFile photo,
       @RequestParam(required = false) final @Nullable String style,
       @RequestParam(required = false) final @Nullable Integer people,
+      @RequestParam(required = false) final @Nullable Boolean hats,
       @RequestParam(required = false) final @Nullable String title,
       @RequestParam(required = false) final @Nullable String tagline,
       @RequestParam(required = false) final @Nullable String credit,
@@ -142,6 +144,7 @@ public class PosterController {
             clean(tagline, TAGLINE_MAX),
             clean(credit, CREDIT_MAX),
             people,
+            Boolean.TRUE.equals(hats),
             clean(about, ABOUT_MAX),
             clock.instant());
     jobs.submit(poster, chosen.get(), bytes);

@@ -13,11 +13,16 @@ Runs on defiant, port 8087, for the home network. It is not on the outside site.
 1. **The picture.** `ArtClient` sends the photo and a prompt to the router's `POST /v1/images/art`
    with kind `poster`. The art server on the 64 GB Studio paints it with FLUX.2 klein 4B
    (`cluster-build/ops/art`), about a minute for 1024x1504; longer when its model has to load or
-   the router first unloads that Studio's chat models. The prompt (`Catalog.prompt`) names the kind of
-   poster, then exactly who is in it ("the two people from the photo: exactly these two people and
-   nobody else ..."), then the style's scene, then anything the maker asked for, and always ends by
-   asking for a picture with no words. The count comes from the maker: without it the model added
-   and dropped people in half the styles (trial, 2026-12-13).
+   the router first unloads that Studio's chat models. The prompt (`Catalog.prompt`) is worded as an
+   edit of the photo: keep the heads exactly as photographed, show exactly these N people and
+   nobody else, and change only the background and the clothes below the neck, in the style of the
+   chosen kind of poster (the two drawn styles, cartoon and travel, redraw the people instead).
+   Then anything the maker asked for, and always a picture with no words. Three things come from
+   trials and should not be undone lightly: the count comes from the maker, since without it the
+   model added and dropped people (2026-12-13); a hat is kept on when the maker says someone
+   wears one, since a model that takes a hat off makes up the hair under it and a different face
+   with it, while naming hats when nobody wears one puts one on somebody; and glasses are never
+   named, since that puts a pair on everyone (2026-12-14).
 2. **The words.** Picture models can't spell small text (a trial on 2026-12-13 garbled every
    tagline), so `Lettering` draws the title, tagline and small print with Java2D: the title in the
    style's font and colour, as large as fits in at most three lines and a fifth of the height, at
@@ -47,7 +52,7 @@ Maker's ownership (`Makers`) and think about people uploading photos of others.
 | | |
 |---|---|
 | `GET /api/choices` | the styles (`id`, `label`, `emoji`) and the fields' limits |
-| `POST /api/posters` | multipart: `photo`, `style`, `people` (1 to 5; 5 means more), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
+| `POST /api/posters` | multipart: `photo`, `style`, `people` (1 to 5; 5 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
 | `GET /api/posters/{id}` | `stage` `WAITING` (with `ahead`), `PAINTING`, `DONE` (with the words) or `FAILED` (with `error`) |
 | `GET /api/posters` | the posters made, newest first |
 | `GET /api/posters/{id}/image` | the poster, PNG |

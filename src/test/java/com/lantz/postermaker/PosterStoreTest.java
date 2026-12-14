@@ -58,7 +58,7 @@ class PosterStoreTest {
   void listsNewestFirstAndSkipsWhatItCantRead() throws IOException {
     final Poster older = Pictures.poster("Older", "", "");
     final Poster newer =
-        new Poster(OTHER, "western", "Newer", "", "", 2, "", Pictures.NOW.plusSeconds(60));
+        new Poster(OTHER, "western", "Newer", "", "", 2, false, "", Pictures.NOW.plusSeconds(60));
     store().save(older, new byte[] {1}, new byte[] {2});
     store().save(newer, new byte[] {1}, new byte[] {2});
     Files.createDirectories(dir.resolve("posters").resolve("empty"));

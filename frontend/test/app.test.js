@@ -100,6 +100,7 @@ describe('making a poster', () => {
     expect(form.get('photo').name).toBe('us.jpg')
     expect(form.get('style')).toBe('western')
     expect(form.get('people')).toBe('2')
+    expect(form.get('hats')).toBe('false')
     expect(form.get('title')).toBe('A Fistful of Tulips')
     expect(form.get('tagline')).toBe('Bloom or bust')
     expect(form.get('credit')).toBe('')

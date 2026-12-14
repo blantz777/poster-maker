@@ -6,8 +6,11 @@ package com.lantz.postermaker;
  * @param id its id in requests
  * @param label its name on the page
  * @param emoji a picture for its button
- * @param intro the kind of poster, ending in the word before who is in it ("... starring")
- * @param scene where "they" are and what they wear, as a sentence
+ * @param kind the kind of poster, as it follows "in the style of" ("a western film poster")
+ * @param place the background, as it follows "to" ("a dusty frontier town at sunset")
+ * @param clothes what the people wear below the neck ("long duster coats")
+ * @param drawn whether the people are redrawn (a cartoon, an illustration) instead of kept as
+ *     photographed
  * @param font the title's font family (a missing one falls back to Java's default sans serif)
  * @param italic whether the title leans
  * @param upper whether the title is set in capitals
@@ -18,8 +21,10 @@ public record Style(
     String id,
     String label,
     String emoji,
-    String intro,
-    String scene,
+    String kind,
+    String place,
+    String clothes,
+    boolean drawn,
     String font,
     boolean italic,
     boolean upper,

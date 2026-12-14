@@ -111,6 +111,7 @@ async function make(e) {
   form.append('photo', el('photo').files[0])
   form.append('style', style)
   form.append('people', people)
+  form.append('hats', el('hats').checked)
   for (const field of ['title', 'tagline', 'credit', 'about']) form.append(field, el(field).value.trim())
   el('btn-make').disabled = true
   try {

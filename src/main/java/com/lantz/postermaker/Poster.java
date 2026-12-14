@@ -11,6 +11,7 @@ import java.time.Instant;
  * @param tagline the line under or over them; empty for none
  * @param credit the small line at the very foot ("A film by ..."); empty for none
  * @param people how many people the photo showed (0 for a poster kept before this was asked)
+ * @param hats whether someone in the photo wore a hat that was to stay on
  * @param about what the maker asked the picture to bring out; empty for nothing
  * @param created when it was asked for
  */
@@ -21,11 +22,12 @@ public record Poster(
     String tagline,
     String credit,
     int people,
+    boolean hats,
     String about,
     Instant created) {
 
   /** The same poster with other words. */
   public Poster worded(final String newTitle, final String newTagline, final String newCredit) {
-    return new Poster(id, style, newTitle, newTagline, newCredit, people, about, created);
+    return new Poster(id, style, newTitle, newTagline, newCredit, people, hats, about, created);
   }
 }

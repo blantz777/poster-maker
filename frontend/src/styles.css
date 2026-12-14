@@ -136,3 +136,5 @@ input[type="file"] { display: block; width: 100%; font: inherit; margin-bottom: 
 .btn-danger { color: #a33a2a; }
 .choices.people { grid-template-columns: repeat(5, 1fr); }
 .choices.people + .hint { margin-top: 8px; }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 14px; cursor: pointer; }
+.check input { width: 18px; height: 18px; }
