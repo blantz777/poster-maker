@@ -166,6 +166,19 @@ class PosterControllerTest {
   }
 
   @Test
+  void theLimitIsSaidInMegabytes() throws Exception {
+    final PosterController roomy =
+        new PosterController(
+            jobs,
+            store,
+            new PosterMakerProperties("http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 3 << 20),
+            makers);
+    assertProblem(
+        roomy.make(photo(new byte[(3 << 20) + 1]), "action", 1, null, "T", null, null, null),
+        "That photo is too large. Please use one under 3 MB.");
+  }
+
+  @Test
   void aPhotoAtTheLimitIsTaken() throws Exception {
     final byte[] padded = new byte[4096];
     System.arraycopy(PHOTO, 0, padded, 0, PHOTO.length);

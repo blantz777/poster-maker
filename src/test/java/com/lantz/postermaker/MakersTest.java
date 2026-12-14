@@ -173,4 +173,18 @@ class MakersTest {
     assertThat(makers.may(id(1))).isTrue();
     assertThat(makers.may(id(2))).isFalse();
   }
+
+  @Test
+  void aVisitorWithoutAKeyOwnsNothing() throws Exception {
+    // Even a file stamped with the hash of no key at all is not theirs.
+    Files.createDirectories(tmp.resolve("makers"));
+    Files.writeString(
+        tmp.resolve("makers").resolve(id(7) + ".json"),
+        "{\"owner\":\"" + Makers.hash("") + "\",\"by\":\"\"}");
+    who.set(new Visitor("", "", false));
+    final Makers makers = makers(10);
+    assertThat(makers.by(id(7))).isEmpty();
+    assertThat(makers.own(id(7))).isFalse();
+    assertThat(makers.may(id(7))).isFalse();
+  }
 }
