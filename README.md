@@ -1,9 +1,15 @@
 # Poster Maker
 
+![Poster Maker: the wall of pictures made, among them a western poster, a photo booth strip, a postcard and an unfinished puzzle](docs/wall.jpg)
+
 A picture from a photo and a few words, in three steps: choose a photo of one person or a few, a
 pet, or both (a file, or a link to one on the web), and say how many people and which animals are
 in it; pick what to make of it; type a title, and optionally a tagline and a line of small print.
 The words are lettered on the picture exactly as typed.
+
+![Step two of the wizard: what the picture should be, and for a poster which kind](docs/wizard.jpg)
+
+The pictures above were made from invented sample photos.
 
 What it makes (`Catalog.kinds()`):
 
