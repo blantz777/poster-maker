@@ -71,16 +71,19 @@ class PosterJobsTest {
     jobs.submit(Pictures.poster("One", "", ""), style, PHOTO);
     jobs.submit(
         new Poster(SECOND, "action", "Two", "", "", 1, false, "", Pictures.NOW), style, PHOTO);
-    assertThat(jobs.waiting()).isEqualTo(2);
-    assertThat(jobs.ahead(SECOND)).isEqualTo(1);
+    jobs.submit(
+        new Poster("third", "action", "Three", "", "", 1, false, "", Pictures.NOW), style, PHOTO);
+    assertThat(jobs.waiting()).isEqualTo(3);
+    assertThat(jobs.ahead(SECOND)).isEqualTo(2);
     assertThat(jobs.ahead("unknown")).isZero();
 
     held.runNext();
     // The first failed: it no longer counts, and is not waiting itself.
     assertThat(jobs.get(Pictures.ID))
         .contains(new PosterJobs.Job(PosterJobs.Stage.FAILED, PosterJobs.FAILED));
-    assertThat(jobs.waiting()).isEqualTo(1);
-    assertThat(jobs.ahead(SECOND)).isZero();
+    assertThat(jobs.waiting()).isEqualTo(2);
+    assertThat(jobs.ahead(SECOND)).isEqualTo(1);
+    // Others still wait, but a poster that is not waiting has nobody ahead of it.
     assertThat(jobs.ahead(Pictures.ID)).isZero();
   }
 
