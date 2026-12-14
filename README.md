@@ -13,10 +13,16 @@ What it makes (`Catalog.kinds()`):
 | Painted portrait, mug shot, old photograph | painted like a poster: the heads kept, the background and clothes changed |
 | Postcard | the same, lying on its side (the settings' width and height swapped) |
 | Another age | painted: the people shown at an age from 5 to 100, everything else as photographed. Older works well; younger is a guess (a trial made a 25-year-old who was someone else) |
+| Through the years | the photo beside three paintings of the same people, older each time: evenly from the age they are now (5 to 85, asked for) to 95, two to a row with the age under each (`Montage`). Three paintings at 704x1024, about half a minute each |
+| Photo booth strip | four square paintings (640 pixels, about half a minute each), one under the other on dark paper, each with another face: a grin, a surprised look, a silly face, a laugh. A frame can go wrong on its own (see below) |
 | Black and white, negative, unfinished puzzle | made by the app itself from the photo (`Effects`), at once and without the painter, so the faces are exactly the photo's |
 
-A photo booth strip and a sheet of several ages are not built: one picture of four frames lost
-the faces in a trial (2026-12-14), so each needs several paintings put together.
+A strip or a sheet of ages is several paintings put together, since one picture of four frames
+lost the faces in a trial (2026-12-14). Their words go in a room left at the foot (`Montage.words`),
+not across the pictures. Each frame of a strip is its own painting, so one can go wrong alone: with
+a dog in the photo, "change only the expression" gave a second dog in place of the man, or the two
+in one, in 3 frames of 12; "change only the person's expression ... while the dog stays as it is"
+gave none in 8. The ages are not always in step: 85 has come out looking older than 95.
 
 Runs on defiant, port 8087. Since 2026-12-14 it is also public, without a sign-in, at
 `https://www.blantz.net/posters/` (Apache there passes `/posters/` on; the page's paths are
@@ -98,7 +104,7 @@ default): that header is what tells an outside visitor from the home network.
 | | |
 |---|---|
 | `GET /api/choices` | the kinds (`id`, `label`, `emoji`, `painted`, `hint`), the poster styles (`id`, `label`, `emoji`) and the fields' limits |
-| `POST /api/posters` | multipart: `photo` or `photoUrl` (a public web link), `style` (a poster style, or a kind other than the poster), `age`? (5 to 100, for the kind `age`), `people` (0 to 5; 5 means more; 0 only with an animal), `animal`? (`dog`, `cat`, `bird`, or `pet` for any other), `animals`? (how many, 1 to 3; 3 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
+| `POST /api/posters` | multipart: `photo` or `photoUrl` (a public web link), `style` (a poster style, or a kind other than the poster), `age`? (the age to show, 5 to 100, for the kind `age`; how old they are now, 5 to 85, for the kind `ages`), `people` (0 to 5; 5 means more; 0 only with an animal), `animal`? (`dog`, `cat`, `bird`, or `pet` for any other), `animals`? (how many, 1 to 3; 3 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
 | `GET /api/posters/{id}` | `stage` `WAITING` (with `ahead`), `PAINTING`, `DONE` (with the words) or `FAILED` (with `error`) |
 | `GET /api/posters` | the posters made, newest first, each with `by` and `mine` |
 | `GET /api/posters/{id}/image` | the poster, PNG |
@@ -137,6 +143,7 @@ are in `deploy/com.lantz.poster-maker.plist`. `restart.sh` restarts it.
 src/main/java/com/lantz/postermaker/
   Catalog, Kind, Style  the kinds of picture, the poster styles and their prompts
   Effects               black and white, negative, puzzle: made from the photo itself
+  Montage               a strip or a sheet of ages from several paintings, and their words
   PhotoFetcher          a photo from a web link, public addresses only
   ArtClient             the router's /v1/images/art
   Lettering             the words, drawn on the painted picture

@@ -11,9 +11,10 @@ export const CHOICES = {
     { id: 'poster', label: 'Poster', emoji: '🎬', painted: true, hint: '' },
     { id: 'portrait', label: 'Painted portrait', emoji: '🖼️', painted: true, hint: '' },
     { id: 'age', label: 'Another age', emoji: '⏳', painted: true, hint: 'Older works well.' },
+    { id: 'ages', label: 'Through the years', emoji: '🕰️', painted: true, hint: 'Three are painted.' },
     { id: 'bw', label: 'Black and white', emoji: '⚫', painted: false, hint: 'Made from the photo itself.' },
   ],
-  limits: { title: 60, tagline: 120, credit: 80, about: 400, ageMin: 5, ageMax: 100, photoBytes: 10485760 },
+  limits: { title: 60, tagline: 120, credit: 80, about: 400, ageMin: 5, ageMax: 100, nowMax: 85, photoBytes: 10485760 },
 }
 
 /** A fetch Response stand-in. */

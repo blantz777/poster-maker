@@ -103,13 +103,22 @@ public class PosterController {
     view.put(
         "limits",
         Map.of(
-            "title", TITLE_MAX,
-            "tagline", TAGLINE_MAX,
-            "credit", CREDIT_MAX,
-            "about", ABOUT_MAX,
-            "ageMin", Catalog.AGE_MIN,
-            "ageMax", Catalog.AGE_MAX,
-            "photoBytes", props.maxPhotoBytes()));
+            "title",
+            TITLE_MAX,
+            "tagline",
+            TAGLINE_MAX,
+            "credit",
+            CREDIT_MAX,
+            "about",
+            ABOUT_MAX,
+            "ageMin",
+            Catalog.AGE_MIN,
+            "ageMax",
+            Catalog.AGE_MAX,
+            "nowMax",
+            Catalog.NOW_MAX,
+            "photoBytes",
+            props.maxPhotoBytes()));
     return view;
   }
 
@@ -162,13 +171,20 @@ public class PosterController {
         return problem("Please say who is in the photo: at least one person or an animal.");
       }
     }
-    final boolean aged = Kind.AGE.equals(kind.id());
+    final boolean ages = Kind.AGES.equals(kind.id());
+    final boolean aged = ages || Kind.AGE.equals(kind.id());
     if (aged && (people == null || people < 1)) {
-      return problem("Another age needs at least one person in the photo.");
+      return problem(kind.label() + " needs at least one person in the photo.");
     }
     final int years = aged && age != null ? age : 0;
-    if (aged && (years < Catalog.AGE_MIN || years > Catalog.AGE_MAX)) {
-      return problem("Please give an age from " + Catalog.AGE_MIN + " to " + Catalog.AGE_MAX + ".");
+    final int oldest = ages ? Catalog.NOW_MAX : Catalog.AGE_MAX;
+    if (aged && (years < Catalog.AGE_MIN || years > oldest)) {
+      return problem(
+          (ages ? "Please say how old they are now, from " : "Please give an age from ")
+              + Catalog.AGE_MIN
+              + " to "
+              + oldest
+              + ".");
     }
     final int pets =
         pet.isEmpty() ? 0 : Math.clamp(animals == null ? 1 : animals, 1, Catalog.MAX_ANIMALS);

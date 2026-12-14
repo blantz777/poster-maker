@@ -158,7 +158,7 @@ describe('the wizard', () => {
 describe('what to make', () => {
   it('offers the kinds, and asks a poster for its style', async () => {
     await boot()
-    expect([...document.querySelectorAll('#kinds .choice')].map(b => b.dataset.id)).toEqual(['poster', 'portrait', 'age', 'bw'])
+    expect([...document.querySelectorAll('#kinds .choice')].map(b => b.dataset.id)).toEqual(['poster', 'portrait', 'age', 'ages', 'bw'])
     expect($('kinds').textContent).toContain('🖼️')
     expect(visible('styles-box')).toBe(false)
     expect(visible('age-box')).toBe(false)
@@ -226,6 +226,37 @@ describe('what to make', () => {
     expect(sent.get('age')).toBe('85')
     make('portrait')
     expect(visible('age-box')).toBe(false)
+  })
+
+  it('asks a sheet of ages how old they are now, with room to grow older', async () => {
+    const { fetchMock } = await boot({ 'POST /api/posters': reply({ error: 'No.' }, { status: 400 }) })
+    choosePhoto('us.jpg')
+    document.querySelector('[data-people="1"]').click()
+    make('age')
+    expect(text('age-label')).toBe('At what age?')
+    expect($('age').placeholder).toBe('e.g. 85')
+    type('age', '90')
+    expect($('btn-next-2').disabled).toBe(false)
+    // The same box, another question and a lower limit: 90 is too old to grow older from.
+    make('ages')
+    expect(visible('age-box')).toBe(true)
+    expect(text('age-label')).toBe('How old are they now?')
+    expect($('age').placeholder).toBe('e.g. 40')
+    expect($('age').max).toBe('85')
+    expect(text('kind-hint')).toBe('Three are painted.')
+    expect($('btn-next-2').disabled).toBe(true)
+    for (const [age, ok] of [['4', false], ['5', true], ['86', false], ['85', true], ['40', true]]) {
+      type('age', age)
+      expect($('btn-next-2').disabled, age).toBe(!ok)
+    }
+    submit('poster-form')
+    await flush()
+    const sent = calls(fetchMock, 'POST', '/api/posters')[0][1].body
+    expect(sent.get('style')).toBe('ages')
+    expect(sent.get('age')).toBe('40')
+    make('age')
+    expect(text('age-label')).toBe('At what age?')
+    expect($('age').max).toBe('100')
   })
 
   it('has no wishes for the painter when the app makes it itself', async () => {

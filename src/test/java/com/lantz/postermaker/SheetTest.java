@@ -45,4 +45,16 @@ class SheetTest {
         .isInstanceOf(IOException.class)
         .hasMessageContaining("can't be read");
   }
+
+  @Test
+  void aStripAndASheetOfAgesAreLetteredAtTheFoot() throws IOException {
+    final Poster worded = Pictures.poster("Us", "", "");
+    for (final String kind : List.of("strip", "ages")) {
+      final Style style = Catalog.style(kind).orElseThrow();
+      assertThat(Sheet.of(ART, style, worded))
+          .as(kind)
+          .isEqualTo(Montage.words(ART, Montage.foot(kind), worded))
+          .isNotEqualTo(Lettering.letter(ART, style, worded));
+    }
+  }
 }

@@ -6,7 +6,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import javax.imageio.ImageIO;
 
-/** The finished picture: lettered when it has words, else the picture as it is. */
+/**
+ * The finished picture: lettered when it has words (a poster across its picture, a strip or a sheet
+ * of ages at its foot), else the picture as it is.
+ */
 public final class Sheet {
 
   private Sheet() {}
@@ -23,7 +26,10 @@ public final class Sheet {
       throws IOException {
     final boolean wordless =
         poster.title().isEmpty() && poster.tagline().isEmpty() && poster.credit().isEmpty();
-    return wordless ? plain(art) : Lettering.letter(art, style, poster);
+    if (wordless) return plain(art);
+    // A strip or a sheet of ages keeps its words off its pictures, in the room at its foot.
+    final int foot = Montage.foot(style.id());
+    return foot > 0 ? Montage.words(art, foot, poster) : Lettering.letter(art, style, poster);
   }
 
   /** The picture untouched: no shading for words that aren't there. */

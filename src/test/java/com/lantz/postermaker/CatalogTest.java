@@ -171,6 +171,8 @@ class CatalogTest {
             "postcard",
             "oldphoto",
             "age",
+            "ages",
+            "strip",
             "bw",
             "negative",
             "puzzle");
@@ -251,5 +253,57 @@ class CatalogTest {
         .contains("nobody else. Smiling. The picture has no text");
     assertThat(Catalog.shown(0, "cat", 2)).isEqualTo("exactly these two cats and nobody else");
     assertThat(Catalog.shown(3, "", 0)).isEqualTo("exactly these three people and nobody else");
+  }
+
+  @Test
+  void aSheetOfAgesGrowsOlderInEvenStepsToNinetyFive() {
+    assertThat(Catalog.later(5)).containsExactly(35, 65, 95);
+    assertThat(Catalog.later(40)).containsExactly(58, 77, 95);
+    assertThat(Catalog.later(85)).containsExactly(88, 92, 95);
+    assertThat(Catalog.NOW_MAX).isEqualTo(85);
+    assertThat(Catalog.OLDEST).isEqualTo(95);
+    assertThat(Catalog.LATER).isEqualTo(3);
+    assertThat(Catalog.aged(1, "", 0, 58, ""))
+        .isEqualTo(Catalog.prompt(Catalog.style("age").orElseThrow(), 1, "", 0, false, "", 58));
+  }
+
+  @Test
+  void aBoothFrameKeepsTheHeadsAndChangesTheFace() {
+    assertThat(Catalog.FACES).hasSize(4).doesNotHaveDuplicates();
+    assertThat(Catalog.booth(1, "", 0, false, "", "a wide happy grin"))
+        .isEqualTo(
+            "Keep this person's head exactly as they are in the photo: the same faces and the"
+                + " same hair. Nothing is added to or taken off anyone's head or face. The"
+                + " picture shows exactly this one person and nobody else. Change only the"
+                + " person's expression, to a wide happy grin, and the background, to the pleated curtain"
+                + " of a photo booth, in harsh flat flash light, in the style of a"
+                + " black-and-white photo booth picture. A close portrait from the shoulders up,"
+                + " the faces large, looking into the camera. "
+                + Catalog.NO_WORDS);
+    // With a dog, a hat and a wish.
+    assertThat(Catalog.booth(2, "dog", 1, true, "Both wear bow ties", "a big laugh"))
+        .startsWith(
+            "Keep both people's heads and the dog exactly as they are in the photo: the same"
+                + " faces and the same hair, and the same ")
+        .contains("markings and colours on each animal" + Catalog.HATS + ". Nothing is added")
+        .contains(
+            "shows exactly these two people and this one dog, and nobody else. Change only the"
+                + " people's expressions, to a big laugh, while the dog stays as it is, and the"
+                + " background, to")
+        .contains("booth picture. Both wear bow ties. A close portrait");
+    assertThat(Catalog.booth(1, "", 0, false, "Wearing a bow tie.", "a big laugh"))
+        .contains("booth picture. Wearing a bow tie. A close portrait");
+    // An animal on its own.
+    assertThat(Catalog.booth(0, "cat", 2, false, "", "a big laugh"))
+        .startsWith("Keep the two cats exactly as they are in the photo: the same faces and")
+        .contains(
+            "The picture shows exactly these two cats and nobody else. Change only the"
+                + " expression, to a big laugh, and the background, to");
+    assertThat(Catalog.booth(1, "cat", 2, false, "", "a big laugh"))
+        .contains(
+            "Change only the person's expression, to a big laugh, while the two cats stay as"
+                + " they are, and the background, to");
+    assertThat(Catalog.booth(3, "", 0, false, "", "a big laugh"))
+        .contains("Change only the people's expressions, to a big laugh, and the background");
   }
 }

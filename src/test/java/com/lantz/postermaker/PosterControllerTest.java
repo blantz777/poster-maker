@@ -86,7 +86,7 @@ class PosterControllerTest {
     final Map<String, Object> choices = controller.choices();
     assertThat(choices).containsOnlyKeys("kinds", "styles", "limits");
     assertThat((List<Object>) choices.get("kinds"))
-        .hasSize(9)
+        .hasSize(11)
         .startsWith(
             Map.of("id", "poster", "label", "Poster", "emoji", "🎬", "painted", true, "hint", ""))
         .contains(
@@ -120,6 +120,8 @@ class PosterControllerTest {
                 5,
                 "ageMax",
                 100,
+                "nowMax",
+                85,
                 "photoBytes",
                 4096));
   }
@@ -554,6 +556,31 @@ class PosterControllerTest {
     assertProblem(
         kind("mugshot", null, 0, null),
         "Please say who is in the photo: at least one person or an animal.");
+  }
+
+  @Test
+  void aSheetOfAgesNeedsAPersonAndHowOldTheyAreNow() throws Exception {
+    assertProblem(
+        controller.make(
+            photo(PHOTO), null, "ages", 50, 0, "dog", null, null, null, null, null, null),
+        "Through the years needs at least one person in the photo.");
+    assertProblem(
+        controller.make(
+            photo(PHOTO), null, "ages", 50, null, "dog", null, null, null, null, null, null),
+        "Please say how many people are in the photo.");
+    final String range = "Please say how old they are now, from 5 to 85.";
+    assertProblem(kind("ages", null, 1, null), range);
+    assertProblem(kind("ages", 4, 1, null), range);
+    assertProblem(kind("ages", 86, 1, null), range);
+    assertThat(kind("ages", 5, 1, null).getStatusCode().value()).isEqualTo(202);
+    assertThat(submitted().age()).isEqualTo(5);
+    assertThat(kind("ages", 85, 2, null).getStatusCode().value()).isEqualTo(202);
+    assertThat(submitted().age()).isEqualTo(85);
+    assertThat(submitted().style()).isEqualTo("ages");
+    // A strip asks for no age, and keeps none.
+    assertThat(kind("strip", 40, 1, null).getStatusCode().value()).isEqualTo(202);
+    assertThat(submitted().age()).isZero();
+    assertThat(submitted().style()).isEqualTo("strip");
   }
 
   @Test

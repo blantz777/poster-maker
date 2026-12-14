@@ -94,4 +94,16 @@ class ArtClientTest {
                 .longSide())
         .isEqualTo(640);
   }
+
+  @Test
+  void aPictureMayHaveASizeOfItsOwn() throws Exception {
+    router.stubFor(post("/v1/images/art").willReturn(aResponse().withStatus(200).withBody(PNG)));
+    assertThat(art.paint("a frame", new byte[] {'A', 'B', 'C'}, 640, 704)).isEqualTo(PNG);
+    router.verify(
+        postRequestedFor(urlEqualTo("/v1/images/art"))
+            .withRequestBody(
+                equalToJson(
+                    "{\"kind\":\"poster\",\"prompt\":\"a frame\","
+                        + "\"width\":640,\"height\":704,\"image\":\"QUJD\"}")));
+  }
 }

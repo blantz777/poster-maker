@@ -120,9 +120,11 @@ input[type="file"] { display: block; width: 100%; font: inherit; margin-bottom: 
   border: 1px solid var(--border); margin-top: 12px; object-fit: cover;
 }
 .choice-emoji { display: block; font-size: 26px; margin-bottom: 4px; }
+/* Its own shape, whatever that is: a standing poster, a lying postcard, a long strip. */
 .poster {
-  display: block; width: 100%; max-width: 420px; margin: 0 auto; border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(42, 37, 33, 0.25); background: #2a2521; aspect-ratio: 1024 / 1504;
+  display: block; width: auto; height: auto; max-width: min(100%, 560px); max-height: 900px;
+  margin: 0 auto; border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(42, 37, 33, 0.25); background: #2a2521;
 }
 .wall-title { font-family: 'Newsreader', serif; font-size: 22px; font-weight: 500; margin: 40px 0 12px; }
 .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
@@ -131,7 +133,7 @@ input[type="file"] { display: block; width: 100%; font: inherit; margin-bottom: 
   background: var(--surface); cursor: pointer; font: inherit; color: inherit; text-align: left;
 }
 .wall-poster:hover, .wall-poster:focus-visible { border-color: var(--accent); }
-.wall-poster img { display: block; width: 100%; aspect-ratio: 1024 / 1504; object-fit: cover; background: #2a2521; }
+.wall-poster img { display: block; width: 100%; aspect-ratio: 1024 / 1504; object-fit: cover; object-position: top; background: #2a2521; }
 .wall-poster span { display: block; padding: 8px 10px; font-size: 13px; font-weight: 600; }
 .btn-danger { color: #a33a2a; }
 .choices.people { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); }

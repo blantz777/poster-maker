@@ -44,14 +44,34 @@ public class ArtClient {
    */
   public byte[] paint(final String prompt, final byte[] photo, final boolean wide)
       throws IOException, InterruptedException {
+    return paint(
+        prompt,
+        photo,
+        wide ? props.height() : props.width(),
+        wide ? props.width() : props.height());
+  }
+
+  /**
+   * Paints the people of a photo as the prompt says, in a picture of a size of its own.
+   *
+   * @param prompt what to paint
+   * @param photo the photo's file bytes
+   * @param width the picture's width in pixels, a multiple of 16
+   * @param height its height
+   * @return the PNG file's bytes
+   * @throws IOException if the router refused, failed, took too long or answered no picture
+   * @throws InterruptedException if interrupted while waiting
+   */
+  public byte[] paint(final String prompt, final byte[] photo, final int width, final int height)
+      throws IOException, InterruptedException {
     final String body =
         mapper.writeValueAsString(
             mapper
                 .createObjectNode()
                 .put("kind", "poster")
                 .put("prompt", prompt)
-                .put("width", wide ? props.height() : props.width())
-                .put("height", wide ? props.width() : props.height())
+                .put("width", width)
+                .put("height", height)
                 .put("image", Base64.getEncoder().encodeToString(photo)));
     final HttpResponse<byte[]> res =
         http.send(

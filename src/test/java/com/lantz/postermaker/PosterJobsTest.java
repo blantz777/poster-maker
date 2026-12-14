@@ -203,4 +203,87 @@ class PosterJobsTest {
     verify(art).paint(Catalog.prompt(age, 1, "", 0, false, "", 85), PHOTO, false);
     assertThat(Catalog.prompt(age, 1, "", 0, false, "", 85)).contains("about 85 years old");
   }
+
+  @Test
+  void aStripIsFourSmallPaintingsOneForEachFace() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    final PosterJobs jobs = new PosterJobs(art, store, new DirectExecutorService());
+    final int[] colours = {0xC81E1E, 0x1EC81E, 0x1E1EC8, 0xC8C81E};
+    for (int k = 0; k < 4; k++) {
+      when(art.paint(Catalog.booth(2, "dog", 1, true, "Hi", Catalog.FACES.get(k)), PHOTO, 640, 640))
+          .thenReturn(MontageTest.file(MontageTest.plain(640, 640, colours[k])));
+    }
+    jobs.submit(
+        new Poster(Pictures.ID, "strip", "", "", "", 2, "dog", 1, true, 0, "Hi", Pictures.NOW),
+        Catalog.style("strip").orElseThrow(),
+        PHOTO);
+    assertThat(jobs.get(Pictures.ID)).isEmpty();
+    final java.awt.image.BufferedImage strip =
+        Pictures.read(store.sheet(Pictures.ID).orElseThrow());
+    assertThat(strip.getWidth()).isEqualTo(576);
+    for (int k = 0; k < 4; k++) {
+      assertThat(strip.getRGB(288, 32 + 256 + k * 544) & 0xFFFFFF).isEqualTo(colours[k]);
+    }
+    assertThat(PosterJobs.FRAME_SIDE).isEqualTo(640);
+  }
+
+  @Test
+  void aSheetOfAgesIsThePhotoAndThreeOlderPaintings() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    final PosterJobs jobs = new PosterJobs(art, store, new DirectExecutorService());
+    final byte[] photo = MontageTest.file(MontageTest.plain(300, 450, 0xC81E1E));
+    final int[] colours = {0x1EC81E, 0x1E1EC8, 0xC8C81E};
+    final int[] ages = {58, 77, 95};
+    when(art.longSide()).thenReturn(1504);
+    for (int k = 0; k < 3; k++) {
+      when(art.paint(Catalog.aged(1, "cat", 2, ages[k], "Hi"), photo, 704, 1024))
+          .thenReturn(MontageTest.file(MontageTest.plain(704, 1024, colours[k])));
+    }
+    jobs.submit(
+        new Poster(Pictures.ID, "ages", "", "", "", 1, "cat", 2, false, 40, "Hi", Pictures.NOW),
+        Catalog.style("ages").orElseThrow(),
+        photo);
+    assertThat(jobs.get(Pictures.ID)).isEmpty();
+    final java.awt.image.BufferedImage sheet =
+        Pictures.read(store.sheet(Pictures.ID).orElseThrow());
+    assertThat(sheet.getWidth()).isEqualTo(1096);
+    // The photo first, then the paintings in order of age.
+    assertThat(sheet.getRGB(280, 400) & 0xFFFFFF).isEqualTo(0xC81E1E);
+    assertThat(sheet.getRGB(816, 400) & 0xFFFFFF).isEqualTo(colours[0]);
+    assertThat(sheet.getRGB(280, 1220) & 0xFFFFFF).isEqualTo(colours[1]);
+    assertThat(sheet.getRGB(816, 1220) & 0xFFFFFF).isEqualTo(colours[2]);
+    // Each has its line under it: "Now" is shorter than "About 58".
+    assertThat(light(sheet, 24, 768)).isBetween(40, light(sheet, 560, 768) - 1);
+    assertThat(light(sheet, 24, 1592)).isGreaterThan(light(sheet, 24, 768));
+    assertThat(PosterJobs.PANEL_WIDTH).isEqualTo(704);
+    assertThat(PosterJobs.PANEL_HEIGHT).isEqualTo(1024);
+  }
+
+  /** How many light pixels are in the room under a picture of a sheet of ages. */
+  private static int light(final java.awt.image.BufferedImage sheet, final int x, final int y) {
+    int count = 0;
+    for (int dy = 0; dy < 56; dy++) {
+      for (int dx = 0; dx < 512; dx++) {
+        if ((sheet.getRGB(x + dx, y + dy) & 0xFF) > 0xA0) count++;
+      }
+    }
+    return count;
+  }
+
+  @Test
+  void aStripThatLosesAFrameFails() throws Exception {
+    final PosterJobs jobs = new PosterJobs(art, new PosterStore(dir), new DirectExecutorService());
+    when(art.paint(
+            any(),
+            any(),
+            org.mockito.ArgumentMatchers.anyInt(),
+            org.mockito.ArgumentMatchers.anyInt()))
+        .thenThrow(new IOException("art error"));
+    jobs.submit(
+        new Poster(Pictures.ID, "strip", "", "", "", 1, "", 0, false, 0, "", Pictures.NOW),
+        Catalog.style("strip").orElseThrow(),
+        PHOTO);
+    assertThat(jobs.get(Pictures.ID))
+        .contains(new PosterJobs.Job(PosterJobs.Stage.FAILED, PosterJobs.FAILED));
+  }
 }

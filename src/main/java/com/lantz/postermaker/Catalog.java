@@ -1,5 +1,6 @@
 package com.lantz.postermaker;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,7 +19,7 @@ public final class Catalog {
 
   private static final List<String> COUNTS = List.of("", "", "two", "three", "four");
 
-  private static final String HATS = ", and the same hat on anyone who wears one";
+  static final String HATS = ", and the same hat on anyone who wears one";
 
   private static final List<Style> STYLES =
       List.of(
@@ -158,6 +159,23 @@ public final class Catalog {
 
   public static final int AGE_MAX = 100;
 
+  /** The oldest the people may be now for a sheet of ages: it needs room to grow older. */
+  public static final int NOW_MAX = 85;
+
+  /** The oldest age a sheet of ages shows. */
+  static final int OLDEST = 95;
+
+  /** How many older pictures a sheet of ages has beside the photo. */
+  static final int LATER = 3;
+
+  /** The faces pulled in a photo booth strip, first at the top. */
+  static final List<String> FACES =
+      List.of(
+          "a wide happy grin",
+          "a surprised look with raised eyebrows and an open mouth",
+          "a silly face with the tongue stuck out",
+          "a big laugh with the eyes nearly shut");
+
   private static final List<Kind> KINDS =
       List.of(
           new Kind(Kind.POSTER, "Poster", "🎬", false, true, ""),
@@ -179,6 +197,22 @@ public final class Catalog {
               false,
               true,
               "Older works well. Younger is a guess: the painter has never seen that face."),
+          new Kind(
+              Kind.AGES,
+              "Through the years",
+              "🕰️",
+              false,
+              true,
+              "The photo beside three older pictures. Three are painted for this, so it takes a"
+                  + " few minutes."),
+          new Kind(
+              Kind.STRIP,
+              "Photo booth strip",
+              "📸",
+              false,
+              true,
+              "Four pictures with four faces. Four are painted for this, so it takes a few"
+                  + " minutes."),
           new Kind(
               "bw",
               "Black and white",
@@ -259,6 +293,8 @@ public final class Catalog {
               0xF4E9D0,
               true),
           plain(Kind.AGE, "Another age", "⏳"),
+          plain(Kind.AGES, "Through the years", "🕰️"),
+          plain(Kind.STRIP, "Photo booth strip", "📸"),
           plain("bw", "Black and white", "⚫"),
           plain("negative", "Negative", "🎞️"),
           plain("puzzle", "Unfinished puzzle", "🧩"));
@@ -390,10 +426,71 @@ public final class Catalog {
   }
 
   /**
+   * The ages a sheet of ages shows after the photo: {@link #LATER} of them, evenly from now to
+   * {@link #OLDEST}.
+   *
+   * @param now how old the people are in the photo, at most {@link #NOW_MAX}
+   */
+  public static List<Integer> later(final int now) {
+    final List<Integer> ages = new ArrayList<>();
+    for (int k = 1; k <= LATER; k++) ages.add(now + Math.round((OLDEST - now) * k / (float) LATER));
+    return ages;
+  }
+
+  /**
+   * The prompt for one frame of a photo booth strip: the photo's people as they are, pulling a face
+   * in front of the booth's curtain.
+   *
+   * @param face the face they pull, one of {@link #FACES}
+   */
+  public static String booth(
+      final int people,
+      final String animal,
+      final int count,
+      final boolean hats,
+      final String about,
+      final String face) {
+    final boolean pets = !animal.isEmpty();
+    final String kept =
+        people <= 0
+            ? animals(animal, count, false)
+            : heads(people) + (pets ? " and " + animals(animal, count, false) : "");
+    // Whose face changes is said, and that an animal beside them stays: "the expression" alone
+    // gave a second dog for the person, or the two in one, in 3 frames of 12; this in 0 of 8.
+    final String whose =
+        people <= 0
+            ? "the expression"
+            : people == 1 ? "the person's expression" : "the people's expressions";
+    final String stays =
+        pets && people > 0
+            ? ", while "
+                + animals(animal, count, false)
+                + (count <= 1 ? " stays as it is" : " stay as they are")
+            : "";
+    return "Keep "
+        + kept
+        + " exactly as they are in the photo: the same faces and the same hair"
+        + (pets ? ", and the same " + coat(animal) + ", markings and colours on each animal" : "")
+        + (hats ? HATS : "")
+        + ". Nothing is added to or taken off anyone's head or face. The picture shows "
+        + shown(people, animal, count)
+        + ". Change only "
+        + whose
+        + ", to "
+        + face
+        + stays
+        + ", and the background, to the pleated curtain of a photo booth, in harsh flat flash"
+        + " light, in the style of a black-and-white photo booth picture. "
+        + (about.isEmpty() ? "" : about + (about.endsWith(".") ? " " : ". "))
+        + "A close portrait from the shoulders up, the faces large, looking into the camera. "
+        + NO_WORDS;
+  }
+
+  /**
    * The prompt that shows the photo's people at another age. Everything else stays as photographed,
    * so nothing is said of a place or clothes.
    */
-  private static String aged(
+  static String aged(
       final int people, final String animal, final int count, final int age, final String about) {
     final boolean one = people <= 1;
     return "Show "

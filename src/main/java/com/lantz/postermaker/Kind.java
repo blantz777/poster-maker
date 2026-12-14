@@ -22,6 +22,12 @@ public record Kind(
   /** The kind that shows people at another age. */
   public static final String AGE = "age";
 
+  /** A photo booth strip: four pictures, one under the other. */
+  public static final String STRIP = "strip";
+
+  /** The photo beside three pictures of the same people, older each time. */
+  public static final String AGES = "ages";
+
   /** Whether this is the poster. */
   public boolean poster() {
     return POSTER.equals(id);

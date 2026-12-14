@@ -112,6 +112,16 @@ async function body(res) {
 
 // ── The form ─────────────────────────────────────────────────────────────────
 
+/** Whether a kind asks for an age: the one to show, or for a sheet of ages how old they are now. */
+function aged(id) {
+  return id === 'age' || id === 'ages'
+}
+
+/** The highest age a kind takes: a sheet of ages needs room to grow older. */
+function oldest(id) {
+  return id === 'ages' ? limits.nowMax : limits.ageMax
+}
+
 /** Which steps are filled in: each "Next" needs its own, sending needs all three. */
 function ready() {
   // Somebody has to be in it: at least one person, or an animal.
@@ -119,7 +129,7 @@ function ready() {
   const age = Number(el('age').value)
   const what = Boolean(kind)
     && (kind !== 'poster' || Boolean(style))
-    && (kind !== 'age' || (Number.isInteger(age) && age >= limits.ageMin && age <= limits.ageMax))
+    && (!aged(kind) || (Number.isInteger(age) && age >= limits.ageMin && age <= oldest(kind)))
   el('btn-next-1').disabled = !photo
   el('btn-next-2').disabled = !what
   // Only a poster needs its title.
@@ -169,7 +179,10 @@ function pick(id) {
   const chosen = kinds.find(k => k.id === id)
   for (const b of el('kinds').children) b.classList.toggle('selected', b.dataset.id === id)
   el('styles-box').classList.toggle('hidden', id !== 'poster')
-  el('age-box').classList.toggle('hidden', id !== 'age')
+  el('age-box').classList.toggle('hidden', !aged(id))
+  el('age-label').textContent = id === 'ages' ? 'How old are they now?' : 'At what age?'
+  el('age').placeholder = id === 'ages' ? 'e.g. 40' : 'e.g. 85'
+  el('age').max = oldest(id)
   // What the app makes itself from the photo takes no wishes for the painter.
   el('about-box').classList.toggle('hidden', !chosen.painted)
   el('kind-hint').textContent = chosen.hint
@@ -217,7 +230,7 @@ async function make(e) {
   if (el('photo').files?.[0]) form.append('photo', el('photo').files[0])
   else form.append('photoUrl', link())
   form.append('style', kind === 'poster' ? style : kind)
-  if (kind === 'age') form.append('age', el('age').value)
+  if (aged(kind)) form.append('age', el('age').value)
   form.append('people', people)
   if (animal) {
     form.append('animal', animal)
