@@ -5,10 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.PathIterator;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -131,6 +136,22 @@ class EffectsTest {
   }
 
   @Test
+  void aSmallerPhotoIsTheWholePhotoOnWhite() throws IOException {
+    // Red down the left edge: still there once the photo is a quarter the size.
+    final BufferedImage edged = plain(400, 200, 0x808080);
+    final Graphics2D g = edged.createGraphics();
+    g.setColor(Color.RED);
+    g.fillRect(0, 0, 40, 200);
+    g.dispose();
+    final BufferedImage small = Effects.load(file(edged, "png"), 100);
+    assertThat(red(small.getRGB(2, 25))).isTrue();
+    assertThat(small.getRGB(50, 25) & 0xFFFFFF).isEqualTo(0x808080);
+    // A see-through photo.
+    final BufferedImage clear = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
+    assertThat(Effects.load(file(clear, "png"), 100).getRGB(4, 4) & 0xFFFFFF).isEqualTo(0xFFFFFF);
+  }
+
+  @Test
   void aPhonesPhotoIsTurnedUpright() throws IOException {
     final byte[] jpeg = file(halves(), "jpg");
     // As taken: red left, blue right.
@@ -215,6 +236,28 @@ class EffectsTest {
     final byte[] behind = exif(false, 6);
     Arrays.fill(behind, 10 + 4, 10 + 8, (byte) 0xFF);
     assertThat(Effects.orientation(with(jpeg, behind, 2))).isEqualTo(1);
+    // Only a JPEG is looked into, and only its headers.
+    final byte[] first = whole.clone();
+    first[0] = 0;
+    assertThat(Effects.orientation(first)).isEqualTo(1);
+    final byte[] second = whole.clone();
+    second[1] = (byte) 0xD9;
+    assertThat(Effects.orientation(second)).isEqualTo(1);
+    final byte[] marker = whole.clone();
+    marker[2] = 0;
+    assertThat(Effects.orientation(marker)).isEqualTo(1);
+    final byte[] data = with(jpeg, exif(true, 6), jfif);
+    data[3] = (byte) 0xDA;
+    assertThat(Effects.orientation(data)).isEqualTo(1);
+    final byte[] stub = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 2};
+    assertThat(Effects.orientation(stub)).isEqualTo(1);
+    // Only as many tags are read as the block says it has.
+    final byte[] one = exif(true, 6);
+    one[10 + 8] = 1;
+    assertThat(Effects.orientation(with(jpeg, one, 2))).isEqualTo(1);
+    final byte[] far = exif(true, 6);
+    far[10 + 6] = 1;
+    assertThat(Effects.orientation(with(jpeg, far, 2))).isEqualTo(1);
     assertThat(Effects.turns(1)).isZero();
     assertThat(Effects.turns(2)).isZero();
     assertThat(Effects.turns(3)).isEqualTo(2);
@@ -324,5 +367,90 @@ class EffectsTest {
     assertThat(puzzle.getRGB(30, 100) & 0xFF).isEqualTo(0x80);
     assertThat(puzzle.getRGB(1170, 100) & 0xFF).isEqualTo(0x80);
     assertThat(puzzle.getRGB(100, 1170) & 0xFF).isEqualTo(0x80);
+  }
+
+  @Test
+  void aPuzzlesCutsCatchTheLight() throws IOException {
+    final BufferedImage puzzle =
+        Pictures.read(
+            Effects.apply(
+                "puzzle", file(plain(1200, 1200, 0x808080), "png"), 1200, seed(1200, 1200, 6, 6)));
+    // Up and left of the dark cut at x=200 runs a thin light line, two pixels wide.
+    assertThat(puzzle.getRGB(197, 20) & 0xFF).isGreaterThan(0x88);
+    assertThat(puzzle.getRGB(196, 20) & 0xFF).isEqualTo(0x80);
+    assertThat(puzzle.getRGB(20, 197) & 0xFF).isGreaterThan(0x88);
+    assertThat(puzzle.getRGB(20, 196) & 0xFF).isEqualTo(0x80);
+  }
+
+  @Test
+  void everyInnerCutHasATabAndTheFrameHasNone() {
+    final int[][][] tabs = Effects.tabs(3, 4, new Random(5));
+    assertThat(tabs.length).isEqualTo(2);
+    final int[][] across = tabs[0];
+    final int[][] down = tabs[1];
+    assertThat(across.length).isEqualTo(4);
+    assertThat(down[0]).hasSize(5);
+    for (int c = 0; c <= 4; c++) {
+      assertThat(across[0][c]).isZero();
+      assertThat(across[3][c]).isZero();
+      assertThat(down[3][c]).isZero();
+    }
+    for (int r = 0; r <= 3; r++) {
+      assertThat(down[r][0]).isZero();
+      assertThat(down[r][4]).isZero();
+      assertThat(across[r][4]).isZero();
+    }
+    for (int r = 1; r < 3; r++) {
+      for (int c = 0; c < 4; c++) assertThat(Math.abs(across[r][c])).isEqualTo(1);
+    }
+    for (int r = 0; r < 3; r++) {
+      for (int c = 1; c < 4; c++) assertThat(Math.abs(down[r][c])).isEqualTo(1);
+    }
+    // Both ways turn up, and the same seed cuts the same puzzle.
+    final int[][][] large = Effects.tabs(8, 8, new Random(5));
+    assertThat(Arrays.stream(large[0]).flatMapToInt(Arrays::stream).toArray()).contains(1, -1, 0);
+    assertThat(Arrays.stream(large[1]).flatMapToInt(Arrays::stream).toArray()).contains(1, -1, 0);
+    assertThat(Arrays.deepEquals(Effects.tabs(8, 8, new Random(5)), large)).isTrue();
+    assertThat(Arrays.deepEquals(Effects.tabs(8, 8, new Random(6)), large)).isFalse();
+  }
+
+  /** A path as numbers: for each part its kind (0 move, 1 line, 3 curve, 4 close) and points. */
+  private static double[] outline(final Path2D path) {
+    final List<Double> out = new ArrayList<>();
+    final double[] at = new double[6];
+    for (final PathIterator it = path.getPathIterator(null); !it.isDone(); it.next()) {
+      final int kind = it.currentSegment(at);
+      out.add((double) kind);
+      final int points =
+          kind == PathIterator.SEG_CUBICTO ? 6 : kind == PathIterator.SEG_CLOSE ? 0 : 2;
+      for (int k = 0; k < points; k++) out.add(at[k]);
+    }
+    return out.stream().mapToDouble(Double::doubleValue).toArray();
+  }
+
+  @Test
+  void aPieceRunsClockwiseWithARoundTabOnEachCutSide() {
+    // A corner piece of a one-piece puzzle: four straight sides.
+    assertThat(outline(Effects.piece(100, 200, 50, 40, 0, 0, 0, 0)))
+        .containsExactly(0, 100, 200, 1, 150, 200, 1, 150, 240, 1, 100, 240, 1, 100, 200, 4);
+    // Tabs pointing down and right: out of the piece below and to the right, into it above and
+    // on the left.
+    assertThat(outline(Effects.piece(100, 200, 50, 40, 1, 1, 1, 1)))
+        .usingComparatorWithPrecision(1e-9)
+        .containsExactly(
+            0, 100, 200, 1, 120, 200, 3, 114, 206, 115, 214, 125, 214, 3, 135, 214, 136, 206, 130,
+            200, 1, 150, 200, 1, 150, 216, 3, 154.8, 211.2, 161.2, 212, 161.2, 220, 3, 161.2, 228,
+            154.8, 228.8, 150, 224, 1, 150, 240, 1, 130, 240, 3, 136, 246, 135, 254, 125, 254, 3,
+            115, 254, 114, 246, 120, 240, 1, 100, 240, 1, 100, 224, 3, 104.8, 228.8, 111.2, 228,
+            111.2, 220, 3, 111.2, 212, 104.8, 211.2, 100, 216, 1, 100, 200, 4);
+    // And the other way.
+    assertThat(outline(Effects.piece(100, 200, 50, 40, -1, -1, -1, -1)))
+        .usingComparatorWithPrecision(1e-9)
+        .containsExactly(
+            0, 100, 200, 1, 120, 200, 3, 114, 194, 115, 186, 125, 186, 3, 135, 186, 136, 194, 130,
+            200, 1, 150, 200, 1, 150, 216, 3, 145.2, 211.2, 138.8, 212, 138.8, 220, 3, 138.8, 228,
+            145.2, 228.8, 150, 224, 1, 150, 240, 1, 130, 240, 3, 136, 234, 135, 226, 125, 226, 3,
+            115, 226, 114, 234, 120, 240, 1, 100, 240, 1, 100, 224, 3, 95.2, 228.8, 88.8, 228, 88.8,
+            220, 3, 88.8, 212, 95.2, 211.2, 100, 216, 1, 100, 200, 4);
   }
 }

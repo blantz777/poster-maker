@@ -71,20 +71,18 @@ public final class Effects {
     final int height = Math.max(1, (int) Math.round(h * scale));
     final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
     final Graphics2D g = image.createGraphics();
-    try {
-      g.setRenderingHint(
-          RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-      g.setColor(Color.WHITE);
-      g.fillRect(0, 0, width, height);
-      final AffineTransform at = new AffineTransform();
-      at.translate(width / 2.0, height / 2.0);
-      at.quadrantRotate(turns);
-      at.scale(scale, scale);
-      at.translate(-read.getWidth() / 2.0, -read.getHeight() / 2.0);
-      g.drawImage(read, at, null);
-    } finally {
-      g.dispose();
-    }
+    g.setRenderingHint(
+        RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    // A see-through photo gets a white ground.
+    g.setColor(Color.WHITE);
+    g.fillRect(0, 0, width, height);
+    final AffineTransform at = new AffineTransform();
+    at.translate(width / 2.0, height / 2.0);
+    at.quadrantRotate(turns);
+    at.scale(scale, scale);
+    at.translate(-read.getWidth() / 2.0, -read.getHeight() / 2.0);
+    g.drawImage(read, at, null);
+    g.dispose();
     return image;
   }
 
@@ -174,55 +172,76 @@ public final class Effects {
   private static void puzzle(final BufferedImage image, final Random random) {
     final int width = image.getWidth();
     final int height = image.getHeight();
-    final int cols =
-        width <= height ? PIECES : Math.max(PIECES, Math.round(PIECES * width / (float) height));
-    final int rows =
-        width <= height ? Math.max(PIECES, Math.round(PIECES * height / (float) width)) : PIECES;
+    final int cols = Math.max(PIECES, Math.round(PIECES * width / (float) height));
+    final int rows = Math.max(PIECES, Math.round(PIECES * height / (float) width));
     final double w = (double) width / cols;
     final double h = (double) height / rows;
-    // Which way each inner edge's tab points: +1 right or down, -1 left or up.
-    final int[][] across = new int[rows + 1][cols + 1];
-    final int[][] down = new int[rows + 1][cols + 1];
-    for (int r = 0; r <= rows; r++) {
-      for (int c = 0; c <= cols; c++) {
-        across[r][c] = r == 0 || r == rows ? 0 : random.nextBoolean() ? 1 : -1;
-        down[r][c] = c == 0 || c == cols ? 0 : random.nextBoolean() ? 1 : -1;
-      }
-    }
+    final int[][][] tabs = tabs(rows, cols, random);
+    final int[][] across = tabs[0];
+    final int[][] down = tabs[1];
     final Set<Integer> gone = new HashSet<>();
     while (gone.size() < MISSING) gone.add(random.nextInt(rows * cols));
     final Graphics2D g = image.createGraphics();
-    try {
-      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      final float line = Math.max(1f, Math.max(width, height) / 600f);
-      for (int r = 0; r < rows; r++) {
-        for (int c = 0; c < cols; c++) {
-          final double x = c * w;
-          final double y = r * h;
-          final Path2D piece = new Path2D.Double();
-          piece.moveTo(x, y);
-          edge(piece, x, y, x + w, y, across[r][c]);
-          edge(piece, x + w, y, x + w, y + h, -down[r][c + 1]);
-          edge(piece, x + w, y + h, x, y + h, -across[r + 1][c]);
-          edge(piece, x, y + h, x, y, down[r][c]);
-          piece.closePath();
-          if (gone.contains(r * cols + c)) {
-            g.setColor(new Color(TABLE));
-            g.fill(piece);
-          }
-          g.setStroke(new BasicStroke(line * 2));
-          g.setColor(new Color(0, 0, 0, 110));
-          g.draw(piece);
-          g.setStroke(new BasicStroke(line));
-          g.setColor(new Color(255, 255, 255, 60));
-          g.translate(-line, -line);
-          g.draw(piece);
-          g.translate(line, line);
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+    final float line = Math.max(1f, Math.max(width, height) / 600f);
+    for (int r = 0; r < rows; r++) {
+      for (int c = 0; c < cols; c++) {
+        final Path2D piece =
+            piece(c * w, r * h, w, h, across[r][c], down[r][c + 1], across[r + 1][c], down[r][c]);
+        if (gone.contains(r * cols + c)) {
+          g.setColor(new Color(TABLE));
+          g.fill(piece);
         }
+        g.setStroke(new BasicStroke(line * 2));
+        g.setColor(new Color(0, 0, 0, 110));
+        g.draw(piece);
+        g.setStroke(new BasicStroke(line));
+        g.setColor(new Color(255, 255, 255, 60));
+        g.translate(-line, -line);
+        g.draw(piece);
+        g.translate(line, line);
       }
-    } finally {
-      g.dispose();
     }
+    g.dispose();
+  }
+
+  /**
+   * Which way the tab of each inner cut points. {@code [0][r][c]} is the cut above piece (r, c): +1
+   * down, -1 up; {@code [1][r][c]} the cut to its left: +1 right, -1 left. The frame's are 0.
+   */
+  static int[][][] tabs(final int rows, final int cols, final Random random) {
+    final int[][] across = new int[rows + 1][cols + 1];
+    final int[][] down = new int[rows + 1][cols + 1];
+    for (int r = 1; r < rows; r++) {
+      for (int c = 0; c < cols; c++) across[r][c] = random.nextBoolean() ? 1 : -1;
+    }
+    for (int r = 0; r < rows; r++) {
+      for (int c = 1; c < cols; c++) down[r][c] = random.nextBoolean() ? 1 : -1;
+    }
+    return new int[][][] {across, down};
+  }
+
+  /**
+   * The outline of the piece whose corner is (x, y), clockwise from there. Each side is given the
+   * way its cut's tab points, as {@link #tabs} has it.
+   */
+  static Path2D piece(
+      final double x,
+      final double y,
+      final double w,
+      final double h,
+      final int top,
+      final int right,
+      final int bottom,
+      final int left) {
+    final Path2D piece = new Path2D.Double();
+    piece.moveTo(x, y);
+    edge(piece, x, y, x + w, y, top);
+    edge(piece, x + w, y, x + w, y + h, -right);
+    edge(piece, x + w, y + h, x, y + h, -bottom);
+    edge(piece, x, y + h, x, y, left);
+    piece.closePath();
+    return piece;
   }
 
   /**
