@@ -15,7 +15,9 @@ package com.lantz.postermaker;
  * @param italic whether the title leans
  * @param upper whether the title is set in capitals
  * @param color the title's colour, 0xRRGGBB
- * @param titleBelow whether the title sits at the foot of the poster instead of its head
+ * @param titleBelow whether the title sits at the foot of the poster instead of its head. Every
+ *     style has it at the foot since 2026-12-14: the picture is framed close, so the heads are
+ *     where a title at the head would be
  */
 public record Style(
     String id,

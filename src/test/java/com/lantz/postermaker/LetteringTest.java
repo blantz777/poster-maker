@@ -19,8 +19,24 @@ class LetteringTest {
 
   private final Graphics2D g = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB).createGraphics();
 
+  /** A style as the catalog has it, except "action", lettered with its title at the head. */
   private static Style style(final String id) {
-    return Catalog.style(id).orElseThrow();
+    final Style s = Catalog.style(id).orElseThrow();
+    return "action".equals(id)
+        ? new Style(
+            s.id(),
+            s.label(),
+            s.emoji(),
+            s.kind(),
+            s.place(),
+            s.clothes(),
+            s.drawn(),
+            s.font(),
+            s.italic(),
+            s.upper(),
+            s.color(),
+            false)
+        : s;
   }
 
   /** How many pixels of a band (shares of the height) are close to a colour. */

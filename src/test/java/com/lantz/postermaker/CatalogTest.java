@@ -17,6 +17,8 @@ class CatalogTest {
             s -> {
               assertThat(s.label()).isNotBlank();
               assertThat(s.emoji()).isNotBlank();
+              // The picture is framed close: a title at the head would cover the faces.
+              assertThat(s.titleBelow()).isTrue();
               assertThat(s.kind()).matches("an? [a-z0-9].*[a-z]");
               assertThat(s.place()).matches("an? [a-z].*[a-z]");
               assertThat(s.clothes()).matches("[a-z].*[a-z]");

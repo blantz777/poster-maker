@@ -34,7 +34,7 @@ public final class Catalog {
               false,
               true,
               0xFFFFFF,
-              false),
+              true),
           new Style(
               "romcom",
               "Romantic comedy",
@@ -47,7 +47,7 @@ public final class Catalog {
               true,
               false,
               0xFFE066,
-              false),
+              true),
           new Style(
               "scifi",
               "Science fiction",
@@ -60,7 +60,7 @@ public final class Catalog {
               false,
               true,
               0x7FE7FF,
-              false),
+              true),
           new Style(
               "western",
               "Western",
@@ -99,7 +99,7 @@ public final class Catalog {
               true,
               true,
               0xFFD23F,
-              false),
+              true),
           new Style(
               "cartoon",
               "Animated family film",
@@ -112,7 +112,7 @@ public final class Catalog {
               false,
               false,
               0xFFFFFF,
-              false),
+              true),
           new Style(
               "travel",
               "Vintage travel poster",
@@ -151,7 +151,7 @@ public final class Catalog {
               false,
               true,
               0xFFFFFF,
-              false));
+              true));
 
   private Catalog() {}
 
