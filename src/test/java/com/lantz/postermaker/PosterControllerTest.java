@@ -14,6 +14,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,20 +27,32 @@ class PosterControllerTest {
   private static final byte[] PHOTO = Pictures.png(8, 8);
   private static final byte[] ART = Pictures.png(200, 300);
 
+  private static final Makers.Visitor HOME = new Makers.Visitor("", "", true);
+  private static final Makers.Visitor ANN =
+      new Makers.Visitor("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Ann", false);
+  private static final Makers.Visitor BOB =
+      new Makers.Visitor("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Bob", false);
+
   @TempDir Path dir;
+  @TempDir Path makersDir;
 
   private final PosterJobs jobs = mock(PosterJobs.class);
+  // The home network unless a test says otherwise: it may change anything.
+  private final AtomicReference<Makers.Visitor> who = new AtomicReference<>(HOME);
   private PosterStore store;
+  private Makers makers;
   private PosterController controller;
 
   @BeforeEach
   void setUp() {
     store = new PosterStore(dir);
+    makers = new Makers(makersDir, 2, who::get);
     controller =
         new PosterController(
             jobs,
             store,
             Pictures.props("http://x", dir.toString()),
+            makers,
             Clock.fixed(Pictures.NOW, ZoneOffset.UTC));
   }
 
@@ -94,7 +107,7 @@ class PosterControllerTest {
   @Test
   void theRealClockStampsAPoster() throws Exception {
     final PosterController real =
-        new PosterController(jobs, store, Pictures.props("http://x", dir.toString()));
+        new PosterController(jobs, store, Pictures.props("http://x", dir.toString()), makers);
     assertThat(
             real.make(photo(PHOTO), "action", 1, null, "T", null, null, null)
                 .getStatusCode()
@@ -174,7 +187,76 @@ class PosterControllerTest {
     keep("3f8fad5b-d9cb-469f-a165-70867728950e", "Three");
     assertProblem(
         make(photo(PHOTO), "action", "T"),
-        "The poster wall is full. Please delete a poster to make room.");
+        "The poster wall is full. Please try again another day.");
+  }
+
+  @Test
+  void aMakerHasOnlySoManyInLineAndKeepsOnlySoMany() throws Exception {
+    final String first = "1f8fad5b-d9cb-469f-a165-70867728950e";
+    final String second = "2f8fad5b-d9cb-469f-a165-70867728950e";
+    final String bobs = "3f8fad5b-d9cb-469f-a165-70867728950e";
+    who.set(ANN);
+    makers.claim(first);
+    // One of Ann's is still being painted: she waits (the limit here is one), Bob does not.
+    when(jobs.unfinished()).thenReturn(List.of(first));
+    assertProblem(
+        make(photo(PHOTO), "action", "T"),
+        "Your posters are still being painted. Please wait for one to finish.");
+    who.set(BOB);
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+    // Nor does the home network, even for a poster of its own key.
+    who.set(new Makers.Visitor(ANN.key(), "Ann", true));
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+
+    // Ann keeps two: with two kept, her third drops her oldest, and never Bob's.
+    when(jobs.unfinished()).thenReturn(List.of());
+    who.set(ANN);
+    store.save(new Poster(first, "action", "Old", "", "", 1, false, "", Pictures.NOW), ART, ART);
+    store.save(
+        new Poster(second, "action", "New", "", "", 1, false, "", Pictures.NOW.plusSeconds(9)),
+        ART,
+        ART);
+    makers.claim(second);
+    who.set(BOB);
+    store.save(
+        new Poster(bobs, "action", "Bob's", "", "", 1, false, "", Pictures.NOW.minusSeconds(9)),
+        ART,
+        ART);
+    makers.claim(bobs);
+    who.set(ANN);
+    final ResponseEntity<Map<String, String>> made = make(photo(PHOTO), "action", "T");
+    assertThat(made.getStatusCode().value()).isEqualTo(202);
+    assertThat(store.all().stream().map(Poster::id)).containsExactly(second, bobs);
+    assertThat(makers.by(first)).isEmpty();
+    // The new one is hers from the moment it is started.
+    assertThat(makers.own(made.getBody().get("id"))).isTrue();
+    assertThat(makers.by(made.getBody().get("id"))).isEqualTo("Ann");
+  }
+
+  @Test
+  void onlyItsMakerOrTheHomeNetworkChangesAPoster() throws Exception {
+    who.set(ANN);
+    keep(Pictures.ID, "Kept");
+    makers.claim(Pictures.ID);
+    assertThat(controller.posters().get(0)).containsEntry("by", "Ann").containsEntry("mine", true);
+
+    who.set(BOB);
+    assertThat(controller.posters().get(0)).containsEntry("by", "Ann").containsEntry("mine", false);
+    assertThat(controller.poster(Pictures.ID).getBody()).containsEntry("mine", false);
+    final PosterController.Words words = new PosterController.Words("Bob was here", "", "");
+    assertThat(controller.reword(Pictures.ID, words).getStatusCode().value()).isEqualTo(403);
+    assertThat(controller.delete(Pictures.ID).getStatusCode().value()).isEqualTo(403);
+    assertThat(store.find(Pictures.ID).orElseThrow().title()).isEqualTo("Kept");
+    // Everyone still sees it.
+    assertThat(controller.image(Pictures.ID).getStatusCode().value()).isEqualTo(200);
+
+    who.set(ANN);
+    assertThat(controller.reword(Pictures.ID, words).getBody())
+        .containsEntry("title", "Bob was here")
+        .containsEntry("mine", true);
+    who.set(HOME);
+    assertThat(controller.delete(Pictures.ID).getStatusCode().value()).isEqualTo(204);
+    assertThat(makers.by(Pictures.ID)).isEmpty();
   }
 
   @Test
@@ -209,7 +291,9 @@ class PosterControllerTest {
             Map.entry("title", "Kept"),
             Map.entry("tagline", "Tag"),
             Map.entry("credit", "Credit"),
-            Map.entry("created", "2026-12-13T12:00:00Z"));
+            Map.entry("created", "2026-12-13T12:00:00Z"),
+            Map.entry("by", ""),
+            Map.entry("mine", true));
   }
 
   @Test
@@ -224,7 +308,9 @@ class PosterControllerTest {
                 "title", "Kept",
                 "tagline", "Tag",
                 "credit", "Credit",
-                "created", "2026-12-13T12:00:00Z"));
+                "created", "2026-12-13T12:00:00Z",
+                "by", "",
+                "mine", true));
     final ResponseEntity<byte[]> image = controller.image(Pictures.ID);
     assertThat(image.getStatusCode().value()).isEqualTo(200);
     assertThat(image.getHeaders().getContentType()).hasToString("image/png");

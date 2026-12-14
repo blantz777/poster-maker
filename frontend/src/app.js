@@ -1,8 +1,12 @@
-// Poster Maker's page: the form (a photo, a kind of poster, the words), the wait while the
-// picture is painted, the finished poster with its words to change, and the wall of posters made.
+// Poster Maker's page: a three-step wizard (the photo, the kind of poster, the words), the wait
+// while the picture is painted, the finished poster with its words to change, and the wall of
+// posters made. Everyone sees every poster; only its maker changes or deletes one.
 
 const PANELS = ['form', 'working', 'poster']
 const PENDING_KEY = 'postermaker.pending'
+const MAKER_KEY = 'postermaker.maker'
+const MAKER_NAME = 'postermaker.makerName'
+const STEPS = 3
 export const POLL_MS = 3000
 
 const el = id => document.getElementById(id)
@@ -28,8 +32,45 @@ export function clock(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+// ── The maker: who this browser is, without a sign-in ────────────────────────
+
+let ownKey = null
+
+/**
+ * This browser's own random key, made once and kept. What the browser makes is stamped with it,
+ * and only the browser holding it may change or delete that.
+ */
+export function makerKey() {
+  try {
+    const kept = localStorage.getItem(MAKER_KEY)
+    if (kept) return kept
+  } catch { /* a browser that keeps nothing has a key for this visit only */ }
+  ownKey ||= [...crypto.getRandomValues(new Uint8Array(16))]
+    .map(b => b.toString(16).padStart(2, '0')).join('')
+  try { localStorage.setItem(MAKER_KEY, ownKey) } catch { /* as above */ }
+  return ownKey
+}
+
+function makerName() {
+  try { return localStorage.getItem(MAKER_NAME) || '' } catch { return '' }
+}
+
+function setMakerName(name) {
+  try { localStorage.setItem(MAKER_NAME, name) } catch { /* then it is asked again next time */ }
+}
+
+/** The headers that say who is asking, added to `headers`. */
+function maker(headers = {}) {
+  return {
+    ...headers,
+    'X-Maker-Key': makerKey(),
+    'X-Maker-Name': encodeURIComponent(el('maker-name').value.trim()),
+  }
+}
+
 let style = null
 let people = null
+let step = 1
 let current = null
 let run = 0
 let ticker = null
@@ -65,9 +106,25 @@ async function body(res) {
 
 // ── The form ─────────────────────────────────────────────────────────────────
 
+/** Which steps are filled in: each "Next" needs its own, sending needs all three. */
 function ready() {
-  const file = el('photo').files?.[0]
-  el('btn-make').disabled = !(file && style && people && el('title').value.trim())
+  const photo = Boolean(el('photo').files?.[0] && people)
+  el('btn-next-1').disabled = !photo
+  el('btn-next-2').disabled = !style
+  el('btn-make').disabled = !(photo && style && el('title').value.trim())
+}
+
+/** Shows one step of the wizard; the wall is under the first only. */
+function go(n) {
+  step = n
+  for (let i = 1; i <= STEPS; i++) el(`step-${i}`).classList.toggle('hidden', i !== n)
+  for (const dot of el('steps').children) {
+    dot.classList.toggle('current', Number(dot.dataset.step) === n)
+    dot.classList.toggle('done', Number(dot.dataset.step) < n)
+  }
+  el('wall-box').classList.toggle('hidden', n !== 1 || posters.length === 0)
+  el('error-box').classList.add('hidden')
+  window.scrollTo(0, 0)
 }
 
 function preview() {
@@ -102,6 +159,7 @@ function home() {
   rest()
   current = null
   panel('form')
+  go(1)
   loadWall()
 }
 
@@ -115,7 +173,8 @@ async function make(e) {
   for (const field of ['title', 'tagline', 'credit', 'about']) form.append(field, el(field).value.trim())
   el('btn-make').disabled = true
   try {
-    const res = await fetch(api('api/posters'), { method: 'POST', body: form })
+    setMakerName(el('maker-name').value.trim())
+    const res = await fetch(api('api/posters'), { method: 'POST', headers: maker(), body: form })
     const made = await body(res)
     if (!res.ok) throw new Error(made.error || 'The poster couldn’t be started. Please try again.')
     remember(made.id)
@@ -157,7 +216,7 @@ async function wait(id) {
   while (mine === run) {
     let job = null
     try {
-      const res = await fetch(api(`api/posters/${id}`))
+      const res = await fetch(api(`api/posters/${id}`), { headers: maker() })
       if (res.status === 404) job = { stage: 'FAILED', error: 'That poster is gone. Please make it again.' }
       else if (res.ok) job = await res.json()
     } catch { /* counted below */ }
@@ -177,6 +236,7 @@ async function wait(id) {
       remember(null)
       rest()
       panel('form')
+      go(STEPS)
       ready()
       return showError(job.error)
     }
@@ -199,6 +259,11 @@ function show(poster) {
   el('words-credit').value = poster.credit
   el('btn-words').disabled = false
   el('btn-words').textContent = 'Change the words'
+  // Only its maker (or the home network) changes or deletes a poster; everyone may download it.
+  el('words-form').classList.toggle('hidden', !poster.mine)
+  el('btn-delete').classList.toggle('hidden', !poster.mine)
+  el('poster-by').textContent = poster.by ? `Made by ${poster.by}` : ''
+  el('poster-by').classList.toggle('hidden', !poster.by)
   panel('poster')
 }
 
@@ -215,10 +280,11 @@ async function reword(e) {
   try {
     const res = await fetch(api(`api/posters/${current.id}/words`), {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: maker({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(words),
     })
     const changed = await body(res)
+    if (res.status === 403) throw new Error('Only whoever made this poster can change its words.')
     if (!res.ok) throw new Error(changed.error || 'The words couldn’t be changed. Please try again.')
     show({ ...current, ...changed })
   } catch (err) {
@@ -231,7 +297,7 @@ async function reword(e) {
 async function remove() {
   if (!window.confirm(`Delete “${current.title}”? This can’t be undone.`)) return
   try {
-    const res = await fetch(api(`api/posters/${current.id}`), { method: 'DELETE' })
+    const res = await fetch(api(`api/posters/${current.id}`), { method: 'DELETE', headers: maker() })
     if (!res.ok && res.status !== 404) throw new Error()
     home()
   } catch {
@@ -245,17 +311,17 @@ let posters = []
 
 async function loadWall() {
   try {
-    const res = await fetch(api('api/posters'))
+    const res = await fetch(api('api/posters'), { headers: maker() })
     if (!res.ok) throw new Error()
     posters = await res.json()
   } catch {
     posters = []
   }
-  el('wall-box').classList.toggle('hidden', posters.length === 0)
+  el('wall-box').classList.toggle('hidden', step !== 1 || posters.length === 0)
   el('wall').innerHTML = posters.map(p => `
     <button type="button" class="wall-poster" data-id="${escHtml(p.id)}">
       <img loading="lazy" alt="" src="${escHtml(api(`api/posters/${p.id}/image`))}?v=${encodeURIComponent(p.title + p.tagline + p.credit)}" />
-      <span>${escHtml(p.title)}</span>
+      <span>${escHtml(p.title)}${p.by ? `<small>by ${escHtml(p.by)}</small>` : ''}</span>
     </button>`).join('')
 }
 
@@ -267,6 +333,11 @@ export async function start() {
   el('poster-form').addEventListener('submit', make)
   el('words-form').addEventListener('submit', reword)
   el('btn-again').addEventListener('click', home)
+  el('btn-next-1').addEventListener('click', () => go(2))
+  el('btn-next-2').addEventListener('click', () => go(3))
+  el('btn-back-2').addEventListener('click', () => go(1))
+  el('btn-back-3').addEventListener('click', () => go(2))
+  el('maker-name').value = makerName()
   el('btn-delete').addEventListener('click', remove)
   el('styles').addEventListener('click', e => {
     const b = e.target.closest('.choice')
@@ -282,6 +353,7 @@ export async function start() {
     if (poster) show(poster)
   })
   ready()
+  go(1)
   try {
     const res = await fetch(api('api/choices'))
     if (!res.ok) throw new Error()

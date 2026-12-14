@@ -40,22 +40,28 @@ public class PosterController {
   private final PosterJobs jobs;
   private final PosterStore store;
   private final PosterMakerProperties props;
+  private final Makers makers;
   private final Clock clock;
 
   @Autowired
   public PosterController(
-      final PosterJobs jobs, final PosterStore store, final PosterMakerProperties props) {
-    this(jobs, store, props, Clock.systemUTC());
+      final PosterJobs jobs,
+      final PosterStore store,
+      final PosterMakerProperties props,
+      final Makers makers) {
+    this(jobs, store, props, makers, Clock.systemUTC());
   }
 
   PosterController(
       final PosterJobs jobs,
       final PosterStore store,
       final PosterMakerProperties props,
+      final Makers makers,
       final Clock clock) {
     this.jobs = jobs;
     this.store = store;
     this.props = props;
+    this.makers = makers;
     this.clock = clock;
   }
 
@@ -130,11 +136,20 @@ public class PosterController {
     if (!picture(bytes)) {
       return problem("That file isn't a photo this can read. Please use a JPEG or PNG.");
     }
-    if (store.all().size() >= props.maxPosters()) {
-      return problem("The poster wall is full. Please delete a poster to make room.");
-    }
     if (jobs.waiting() >= props.maxWaiting()) {
       return problem("Too many posters are waiting to be painted. Please try again in a while.");
+    }
+    if (!makers.admin()
+        && jobs.unfinished().stream().filter(makers::own).count() >= props.maxWaitingPerMaker()) {
+      return problem("Your posters are still being painted. Please wait for one to finish.");
+    }
+    // A maker keeps only so many: their oldest make room, never someone else's.
+    for (final String old : makers.past(store.all().stream().map(Poster::id).toList())) {
+      store.delete(old);
+      makers.forget(old);
+    }
+    if (store.all().size() >= props.maxPosters()) {
+      return problem("The poster wall is full. Please try again another day.");
     }
     final Poster poster =
         new Poster(
@@ -147,6 +162,7 @@ public class PosterController {
             Boolean.TRUE.equals(hats),
             clean(about, ABOUT_MAX),
             clock.instant());
+    makers.claim(poster.id());
     jobs.submit(poster, chosen.get(), bytes);
     return ResponseEntity.accepted().body(Map.of("id", poster.id()));
   }
@@ -168,14 +184,14 @@ public class PosterController {
     final Optional<Poster> kept = store.find(id);
     if (kept.isEmpty()) return ResponseEntity.notFound().build();
     view.put("stage", PosterJobs.Stage.DONE);
-    view.putAll(words(kept.get()));
+    view.putAll(view(kept.get()));
     return ResponseEntity.ok(view);
   }
 
   /** The posters made so far, newest first. */
   @GetMapping("/posters")
   public List<Map<String, Object>> posters() {
-    return store.all().stream().map(PosterController::words).toList();
+    return store.all().stream().map(this::view).toList();
   }
 
   /** A finished poster's PNG. */
@@ -193,7 +209,10 @@ public class PosterController {
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
-  /** Changes a finished poster's words and letters them again on the same picture. */
+  /**
+   * Changes a finished poster's words and letters them again on the same picture. Its maker and the
+   * home network may; anyone else gets 403.
+   */
   @PutMapping("/posters/{id}/words")
   public ResponseEntity<Map<String, Object>> reword(
       @PathVariable final String id, @RequestBody final Words words) throws IOException {
@@ -203,6 +222,7 @@ public class PosterController {
     if (kept.isEmpty() || art.isEmpty() || style.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
+    if (!makers.may(id)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     final String heading = clean(words.title(), TITLE_MAX);
     if (heading.isEmpty()) {
       return ResponseEntity.badRequest().body(Map.of("error", "Please give the poster a title."));
@@ -212,18 +232,23 @@ public class PosterController {
             .worded(
                 heading, clean(words.tagline(), TAGLINE_MAX), clean(words.credit(), CREDIT_MAX));
     store.save(changed, art.get(), Lettering.letter(art.get(), style.get(), changed));
-    return ResponseEntity.ok(words(changed));
+    return ResponseEntity.ok(view(changed));
   }
 
-  /** Removes a poster. */
+  /** Removes a poster. Its maker and the home network may; anyone else gets 403. */
   @DeleteMapping("/posters/{id}")
   public ResponseEntity<Void> delete(@PathVariable final String id) throws IOException {
-    return store.delete(id)
-        ? ResponseEntity.noContent().build()
-        : ResponseEntity.notFound().build();
+    if (store.find(id).isEmpty()) return ResponseEntity.notFound().build();
+    if (!makers.may(id)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    store.delete(id);
+    makers.forget(id);
+    return ResponseEntity.noContent().build();
   }
 
-  private static Map<String, Object> words(final Poster poster) {
+  /**
+   * A poster as the page lists it: its words, who made it, and whether the visitor may change it.
+   */
+  private Map<String, Object> view(final Poster poster) {
     final Map<String, Object> view = new LinkedHashMap<>();
     view.put("id", poster.id());
     view.put("style", poster.style());
@@ -231,6 +256,8 @@ public class PosterController {
     view.put("tagline", poster.tagline());
     view.put("credit", poster.credit());
     view.put("created", poster.created().toString());
+    view.put("by", makers.by(poster.id()));
+    view.put("mine", makers.may(poster.id()));
     return view;
   }
 
@@ -246,7 +273,7 @@ public class PosterController {
   }
 
   /** Text without control characters, trimmed, cut to {@code max}. */
-  private static String clean(final @Nullable String value, final int max) {
+  static String clean(final @Nullable String value, final int max) {
     if (value == null) return "";
     final String text = value.replaceAll("\\p{Cntrl}", " ").strip();
     return text.substring(0, Math.min(text.length(), max)).strip();

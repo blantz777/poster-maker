@@ -43,6 +43,6 @@ final class Pictures {
   }
 
   static PosterMakerProperties props(final String url, final String dir) {
-    return new PosterMakerProperties(url, 5, 320, 480, dir, 3, 2, 4096);
+    return new PosterMakerProperties(url, 5, 320, 480, dir, 3, 2, 1, 4096);
   }
 }

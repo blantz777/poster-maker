@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { $, boot, calls, choosePhoto, flush, pick, reply, submit, text, type, visible } from './helpers.js'
 
-const DONE = { id: 'p1', stage: 'DONE', style: 'action', title: 'The Last Gardener', tagline: 'She finishes.', credit: 'A film', created: '2026-12-13T12:00:00Z' }
+const DONE = { id: 'p1', stage: 'DONE', style: 'action', title: 'The Last Gardener', tagline: 'She finishes.', credit: 'A film', created: '2026-12-13T12:00:00Z', by: '', mine: true }
 const KEPT = [
-  { id: 'p1', style: 'action', title: 'The Last Gardener', tagline: 'She finishes.', credit: 'A film', created: '2026-12-13T12:00:00Z' },
-  { id: 'p2', style: 'western', title: 'Tulips & <Spurs>', tagline: '', credit: '', created: '2026-12-12T12:00:00Z' },
+  { id: 'p1', style: 'action', title: 'The Last Gardener', tagline: 'She finishes.', credit: 'A film', created: '2026-12-13T12:00:00Z', by: '', mine: true },
+  { id: 'p2', style: 'western', title: 'Tulips & <Spurs>', tagline: '', credit: '', created: '2026-12-12T12:00:00Z', by: 'Bo <b>', mine: false },
 ]
 
 /** Fills the form in: a photo, a style, a title. */
@@ -78,6 +78,104 @@ describe('the form', () => {
     expect(visible('photo-preview')).toBe(false)
     expect($('photo-preview').hasAttribute('src')).toBe(false)
     expect($('btn-make').disabled).toBe(true)
+  })
+})
+
+describe('the wizard', () => {
+  const shown = () => [1, 2, 3].filter(n => visible(`step-${n}`))
+  const dots = cls => [...document.querySelectorAll(`.step-dot.${cls}`)].map(d => d.dataset.step)
+
+  it('goes photo, poster, words, each step needing its own answers', async () => {
+    await boot({ 'GET /api/posters': reply(KEPT) })
+    expect(shown()).toEqual([1])
+    expect(dots('current')).toEqual(['1'])
+    expect(visible('wall-box')).toBe(true)
+    expect($('btn-next-1').disabled).toBe(true)
+    choosePhoto('us.jpg')
+    expect($('btn-next-1').disabled).toBe(true)
+    document.querySelector('[data-people="2"]').click()
+    expect($('btn-next-1').disabled).toBe(false)
+
+    $('btn-next-1').click()
+    expect(shown()).toEqual([2])
+    expect(dots('current')).toEqual(['2'])
+    expect(dots('done')).toEqual(['1'])
+    // The wall belongs to the first step.
+    expect(visible('wall-box')).toBe(false)
+    expect($('btn-next-2').disabled).toBe(true)
+    pick('Action')
+    expect($('btn-next-2').disabled).toBe(false)
+
+    $('btn-next-2').click()
+    expect(shown()).toEqual([3])
+    expect(dots('done')).toEqual(['1', '2'])
+    expect($('btn-make').disabled).toBe(true)
+    type('title', 'Tulips')
+    expect($('btn-make').disabled).toBe(false)
+
+    $('btn-back-3').click()
+    expect(shown()).toEqual([2])
+    // What was chosen is still chosen.
+    expect(document.querySelector('#styles .selected').dataset.id).toBe('action')
+    $('btn-back-2').click()
+    expect(shown()).toEqual([1])
+    expect(visible('wall-box')).toBe(true)
+    expect($('photo-preview').getAttribute('src')).toBe('blob:photo')
+  })
+
+  it('clears an error when the step changes', async () => {
+    await boot({ 'POST /api/posters': reply({ error: 'No.' }, { status: 400 }) })
+    fill()
+    submit('poster-form')
+    await flush()
+    expect(visible('error-box')).toBe(true)
+    $('btn-back-3').click()
+    expect(visible('error-box')).toBe(false)
+  })
+
+  it('returns to the words when a poster fails, and to the photo for another', async () => {
+    await boot({
+      'POST /api/posters': reply({ id: 'p1' }, { status: 202 }),
+      'GET /api/posters/p1': [reply({ id: 'p1', stage: 'FAILED', error: 'Sorry.' }), reply(DONE)],
+    })
+    fill()
+    $('btn-next-1').click()
+    $('btn-next-2').click()
+    submit('poster-form')
+    await flush()
+    expect(shown()).toEqual([3])
+    expect(text('error-box')).toContain('Sorry.')
+    expect($('title').value).toBe(' A Fistful of Tulips ')
+    submit('poster-form')
+    await flush()
+    expect(visible('panel-poster')).toBe(true)
+    $('btn-again').click()
+    await flush()
+    expect(shown()).toEqual([1])
+  })
+})
+
+describe('the maker', () => {
+  it('sends this browser’s own key and the name given, and keeps both', async () => {
+    const { fetchMock } = await boot({ 'POST /api/posters': reply({ error: 'No.' }, { status: 400 }) })
+    fill()
+    type('maker-name', ' Zoë B ')
+    submit('poster-form')
+    await flush()
+    const key = localStorage.getItem('postermaker.maker')
+    expect(key).toMatch(/^[0-9a-f]{32}$/)
+    expect(calls(fetchMock, 'POST', '/api/posters')[0][1].headers).toEqual({
+      'X-Maker-Key': key,
+      'X-Maker-Name': 'Zo%C3%AB%20B',
+    })
+    // The list is asked for as this maker too, so it can say which posters are theirs.
+    expect(calls(fetchMock, 'GET', '/api/posters')[0][1].headers['X-Maker-Key']).toBe(key)
+    expect(localStorage.getItem('postermaker.makerName')).toBe('Zoë B')
+
+    // A reload is the same maker, with the name filled in again.
+    const again = await boot()
+    expect($('maker-name').value).toBe('Zoë B')
+    expect(calls(again.fetchMock, 'GET', '/api/posters')[0][1].headers['X-Maker-Key']).toBe(key)
   })
 })
 
@@ -202,7 +300,7 @@ describe('making a poster', () => {
   it('works in a browser that keeps nothing', async () => {
     const broken = { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') }, removeItem: () => { throw new Error('no') } }
     vi.stubGlobal('localStorage', broken)
-    await boot({
+    const { fetchMock } = await boot({
       'POST /api/posters': reply({ id: 'p1' }, { status: 202 }),
       'GET /api/posters/p1': reply(DONE),
     })
@@ -210,6 +308,11 @@ describe('making a poster', () => {
     submit('poster-form')
     await flush()
     expect(visible('panel-poster')).toBe(true)
+    // It is one maker for the visit, with the same key on every request.
+    const keys = fetchMock.mock.calls.map(c => c[1]?.headers?.['X-Maker-Key']).filter(Boolean)
+    expect(new Set(keys).size).toBe(1)
+    expect(keys[0]).toMatch(/^[0-9a-f]{32}$/)
+    expect($('maker-name').value).toBe('')
   })
 })
 
@@ -224,7 +327,9 @@ describe('a poster', () => {
     await boot({ 'GET /api/posters': reply(KEPT) })
     expect(visible('wall-box')).toBe(true)
     const made = [...document.querySelectorAll('.wall-poster')]
-    expect(made.map(b => b.querySelector('span').textContent)).toEqual(['The Last Gardener', 'Tulips & <Spurs>'])
+    expect(made.map(b => b.querySelector('span').textContent)).toEqual(['The Last Gardener', 'Tulips & <Spurs>by Bo <b>'])
+    expect(made[1].querySelector('small').innerHTML).toBe('by Bo &lt;b&gt;')
+    expect(made[0].querySelector('small')).toBe(null)
     expect(made[1].querySelector('img').getAttribute('src')).toBe('/api/posters/p2/image?v=Tulips%20%26%20%3CSpurs%3E')
     // A click on the wall between posters opens nothing.
     $('wall').click()
@@ -233,6 +338,17 @@ describe('a poster', () => {
     expect(visible('panel-poster')).toBe(true)
     expect($('poster-download').getAttribute('download')).toBe('Tulips-Spurs.png')
     expect($('words-tagline').value).toBe('')
+    // Someone else's: it can be downloaded, not changed or deleted.
+    expect(visible('words-form')).toBe(false)
+    expect(visible('btn-delete')).toBe(false)
+    expect(text('poster-by')).toBe('Made by Bo <b>')
+    expect(visible('poster-by')).toBe(true)
+    $('btn-again').click()
+    await flush()
+    document.querySelector('.wall-poster').click()
+    expect(visible('words-form')).toBe(true)
+    expect(visible('btn-delete')).toBe(true)
+    expect(visible('poster-by')).toBe(false)
   })
 
   it('names a download "poster" when the title has no letters', async () => {
@@ -258,13 +374,25 @@ describe('a poster', () => {
     expect(text('btn-words')).toBe('Lettering…')
     await flush()
     const sent = calls(fetchMock, 'PUT', '/api/posters/p1/words')[0][1]
-    expect(sent.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(sent.headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-Maker-Key': localStorage.getItem('postermaker.maker'),
+      'X-Maker-Name': '',
+    })
     expect(JSON.parse(sent.body)).toEqual({ title: 'The First Gardener', tagline: '', credit: 'A film' })
     expect($('words-title').value).toBe('The First Gardener')
     expect($('poster-image').alt).toBe('Poster: The First Gardener')
     expect($('poster-image').getAttribute('src')).not.toBe(before)
     expect($('btn-words').disabled).toBe(false)
     expect(text('btn-words')).toBe('Change the words')
+  })
+
+  it('says so when the words are someone else’s to change', async () => {
+    await open({ 'PUT /api/posters/p1/words': reply(null, { status: 403 }) })
+    submit('words-form')
+    await flush()
+    expect(text('error-box')).toContain('Only whoever made this poster can change its words.')
+    expect($('btn-words').disabled).toBe(false)
   })
 
   it('needs a title, and says what went wrong', async () => {

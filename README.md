@@ -1,12 +1,13 @@
 # Poster Maker
 
-A poster from a photo and a few words. Choose a photo of one person or a few, say how many people
-are in it, pick a kind of poster
-(action thriller, romantic comedy, western, magazine cover, ...), and type a title, and optionally a
-tagline and a line of small print. The people in the photo are painted into the scene, and the
+A poster from a photo and a few words, in three steps: choose a photo of one person or a few and
+say how many people are in it; pick a kind of poster (action thriller, romantic comedy, western,
+magazine cover, ...); type a title, and optionally a tagline and a line of small print. The people in the photo are painted into the scene, and the
 words are lettered on the picture exactly as typed.
 
-Runs on defiant, port 8087, for the home network. It is not on the outside site.
+Runs on defiant, port 8087. Since 2026-12-14 it is also public, without a sign-in, at
+`https://www.blantz.net/posters/` (Apache there passes `/posters/` on; the page's paths are
+relative, so nothing is set here).
 
 ## How a poster is made
 
@@ -43,9 +44,26 @@ never written to disk by this app; the router and the art server pass it on in m
 server writes it to a temporary folder for the model and removes it straight after). JPEG and PNG
 are taken, up to 10 MB.
 
-Anyone who can reach the page can make, change and delete posters: there are no makers or
-sign-ins, since it is only served at home. Before putting it on the outside site, give it Music
-Maker's ownership (`Makers`) and think about people uploading photos of others.
+## Who may change what
+
+Everyone who can open the page sees and downloads every poster, but only its maker changes its
+words or deletes it (`Makers`, the same as Music Maker's). There is no sign-in:
+
+- A browser makes itself a random key, keeps it (`localStorage`), and sends it with each request
+  (`X-Maker-Key`). A poster is stamped with the key's SHA-256 and the name typed into "Your name"
+  (`X-Maker-Name`, shown as "by ..."), in `poster-maker.makers-dir`.
+- The lists say which posters are the visitor's (`mine`); the page shows the words form and
+  Delete only for those. The server answers 403 to anyone else.
+- A request that did not come through the reverse proxy (no `X-Forwarded-For`) is from the home
+  network and may change anything, including posters made before there were makers. To manage the
+  wall, open the page on defiant directly, not through `www.blantz.net`.
+- A key lives in one browser: another device or a private window is another maker.
+- Each maker keeps their newest `max-per-maker` (10) posters, making one more drops their own
+  oldest, and may have `max-waiting-per-maker` (2) in line at once (the home network is not held
+  to that one). `max-posters` and `max-waiting` are the limits for everyone together.
+
+The proxy has to leave `X-Forwarded-For` on what it passes (Apache's `mod_proxy` adds it by
+default): that header is what tells an outside visitor from the home network.
 
 ## API
 
@@ -54,10 +72,10 @@ Maker's ownership (`Makers`) and think about people uploading photos of others.
 | `GET /api/choices` | the styles (`id`, `label`, `emoji`) and the fields' limits |
 | `POST /api/posters` | multipart: `photo`, `style`, `people` (1 to 5; 5 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
 | `GET /api/posters/{id}` | `stage` `WAITING` (with `ahead`), `PAINTING`, `DONE` (with the words) or `FAILED` (with `error`) |
-| `GET /api/posters` | the posters made, newest first |
+| `GET /api/posters` | the posters made, newest first, each with `by` and `mine` |
 | `GET /api/posters/{id}/image` | the poster, PNG |
-| `PUT /api/posters/{id}/words` | `{title, tagline?, credit?}`: letters the same picture again |
-| `DELETE /api/posters/{id}` | removes it |
+| `PUT /api/posters/{id}/words` | `{title, tagline?, credit?}`: letters the same picture again; 403 unless its maker or the home network |
+| `DELETE /api/posters/{id}` | removes it; 403 unless its maker or the home network |
 
 ## Settings (`poster-maker.*`)
 
@@ -67,8 +85,11 @@ Maker's ownership (`Makers`) and think about people uploading photos of others.
 | `art-timeout-seconds` | 900 | one picture, the wait in the router's line included |
 | `width`, `height` | 1024, 1504 | the painted picture: multiples of 16, at most 1536 |
 | `posters-dir` | `~/ai-env/poster-maker/posters` | where posters are kept |
-| `max-posters` | 200 | a new one is refused when this many are kept |
+| `max-posters` | 200 | a new one is refused when this many are kept, for everyone together |
 | `max-waiting` | 10 | how many may wait to be painted |
+| `max-waiting-per-maker` | 2 | how many of those may be one maker's |
+| `makers-dir` | `~/ai-env/poster-maker/makers` | who made what (`<id>.json`: the key's hash and the name) |
+| `max-per-maker` | 10 | how many posters one maker keeps |
 | `max-photo-bytes` | 10485760 | the largest photo (also `spring.servlet.multipart.*`) |
 
 ## Build, run, deploy
@@ -90,6 +111,7 @@ src/main/java/com/lantz/postermaker/
   ArtClient             the router's /v1/images/art
   Lettering             the words, drawn on the painted picture
   PosterJobs            the line: paint, letter, keep
+  Makers                who made each poster: only its maker changes or deletes it
   PosterStore, Poster   posters on disk
   PosterController      the API
 frontend/               the page (plain JavaScript, Vite, Vitest)

@@ -74,6 +74,7 @@ class PosterJobsTest {
     jobs.submit(
         new Poster("third", "action", "Three", "", "", 1, false, "", Pictures.NOW), style, PHOTO);
     assertThat(jobs.waiting()).isEqualTo(3);
+    assertThat(jobs.unfinished()).containsExactlyInAnyOrder(Pictures.ID, SECOND, "third");
     assertThat(jobs.ahead(SECOND)).isEqualTo(2);
     assertThat(jobs.ahead("unknown")).isZero();
 
@@ -82,6 +83,7 @@ class PosterJobsTest {
     assertThat(jobs.get(Pictures.ID))
         .contains(new PosterJobs.Job(PosterJobs.Stage.FAILED, PosterJobs.FAILED));
     assertThat(jobs.waiting()).isEqualTo(2);
+    assertThat(jobs.unfinished()).containsExactlyInAnyOrder(SECOND, "third");
     assertThat(jobs.ahead(SECOND)).isEqualTo(1);
     // Others still wait, but a poster that is not waiting has nobody ahead of it.
     assertThat(jobs.ahead(Pictures.ID)).isZero();

@@ -11,8 +11,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param width the painted picture's width in pixels
  * @param height the painted picture's height in pixels
  * @param postersDir where finished posters are kept
- * @param maxPosters how many posters are kept before a new one is refused
+ * @param maxPosters how many posters are kept, for everyone together, before a new one is refused
  * @param maxWaiting how many posters may wait to be painted at once
+ * @param maxWaitingPerMaker how many of them may be one maker's (the home network is not held to
+ *     it)
  * @param maxPhotoBytes the largest photo taken
  */
 @ConfigurationProperties(prefix = "poster-maker")
@@ -24,4 +26,5 @@ public record PosterMakerProperties(
     @DefaultValue("posters") String postersDir,
     @DefaultValue("200") int maxPosters,
     @DefaultValue("10") int maxWaiting,
+    @DefaultValue("2") int maxWaitingPerMaker,
     @DefaultValue("10485760") int maxPhotoBytes) {}

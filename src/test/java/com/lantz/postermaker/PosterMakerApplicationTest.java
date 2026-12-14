@@ -19,6 +19,7 @@ class PosterMakerApplicationTest {
   static void props(final DynamicPropertyRegistry registry) {
     registry.add("cluster.config", () -> "/nonexistent/cluster.properties");
     registry.add("poster-maker.posters-dir", posters::toString);
+    registry.add("poster-maker.makers-dir", () -> posters.resolve("../makers").toString());
   }
 
   @Autowired private PosterController controller;

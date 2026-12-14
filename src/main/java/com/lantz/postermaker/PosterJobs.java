@@ -2,6 +2,7 @@ package com.lantz.postermaker;
 
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -66,6 +67,14 @@ public class PosterJobs {
   /** A poster's job, while the app remembers it: waiting, painting, or failed. */
   public Optional<Job> get(final String id) {
     return Optional.ofNullable(jobs.get(id));
+  }
+
+  /** The ids of the posters that wait or are being painted. */
+  public List<String> unfinished() {
+    return jobs.entrySet().stream()
+        .filter(e -> e.getValue().stage() != Stage.FAILED)
+        .map(Map.Entry::getKey)
+        .toList();
   }
 
   /** How many posters wait or are being painted. */
