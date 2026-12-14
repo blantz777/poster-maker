@@ -2,6 +2,7 @@ package com.lantz.postermaker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -46,8 +47,19 @@ class PosterJobsTest {
     final PosterJobs jobs = new PosterJobs(art, store, held);
     final Poster poster =
         new Poster(
-            Pictures.ID, "action", "The Title", "", "", 2, "", 0, false, "On a boat", Pictures.NOW);
-    when(art.paint(any(), any())).thenReturn(ART);
+            Pictures.ID,
+            "action",
+            "The Title",
+            "",
+            "",
+            2,
+            "",
+            0,
+            false,
+            0,
+            "On a boat",
+            Pictures.NOW);
+    when(art.paint(any(), any(), anyBoolean())).thenReturn(ART);
 
     jobs.submit(poster, style, PHOTO);
     assertThat(jobs.get(Pictures.ID)).contains(new PosterJobs.Job(PosterJobs.Stage.WAITING, null));
@@ -55,7 +67,7 @@ class PosterJobsTest {
     assertThat(store.find(Pictures.ID)).isEmpty();
 
     held.runNext();
-    verify(art).paint(Catalog.prompt(style, 2, false, "On a boat"), PHOTO);
+    verify(art).paint(Catalog.prompt(style, 2, false, "On a boat"), PHOTO, false);
     assertThat(jobs.get(Pictures.ID)).isEmpty();
     assertThat(jobs.waiting()).isZero();
     assertThat(store.find(Pictures.ID)).contains(poster);
@@ -68,14 +80,14 @@ class PosterJobsTest {
   void countsWhoIsAhead() throws Exception {
     final Held held = new Held();
     final PosterJobs jobs = new PosterJobs(art, new PosterStore(dir), held);
-    when(art.paint(any(), any())).thenThrow(new IOException("down"));
+    when(art.paint(any(), any(), anyBoolean())).thenThrow(new IOException("down"));
     jobs.submit(Pictures.poster("One", "", ""), style, PHOTO);
     jobs.submit(
-        new Poster(SECOND, "action", "Two", "", "", 1, "", 0, false, "", Pictures.NOW),
+        new Poster(SECOND, "action", "Two", "", "", 1, "", 0, false, 0, "", Pictures.NOW),
         style,
         PHOTO);
     jobs.submit(
-        new Poster("third", "action", "Three", "", "", 1, "", 0, false, "", Pictures.NOW),
+        new Poster("third", "action", "Three", "", "", 1, "", 0, false, 0, "", Pictures.NOW),
         style,
         PHOTO);
     assertThat(jobs.waiting()).isEqualTo(3);
@@ -98,7 +110,7 @@ class PosterJobsTest {
   void isPaintingWhileTheRouterWorks() throws Exception {
     final PosterJobs jobs = new PosterJobs(art, new PosterStore(dir), new DirectExecutorService());
     final List<PosterJobs.Job> seen = new ArrayList<>();
-    when(art.paint(any(), any()))
+    when(art.paint(any(), any(), anyBoolean()))
         .thenAnswer(
             call -> {
               seen.add(jobs.get(Pictures.ID).orElseThrow());
@@ -118,7 +130,7 @@ class PosterJobsTest {
   void aFailureOfAnyKindIsSaidAndTheLineMovesOn() throws Exception {
     final PosterStore store = new PosterStore(dir);
     final PosterJobs jobs = new PosterJobs(art, store, new DirectExecutorService());
-    when(art.paint(any(), any()))
+    when(art.paint(any(), any(), anyBoolean()))
         .thenThrow(new IllegalStateException("odd"))
         .thenReturn(new byte[] {1, 2})
         .thenThrow(new InterruptedException("stop"))
@@ -147,5 +159,48 @@ class PosterJobsTest {
     verify(worker).shutdownNow();
     // The real worker starts and stops too.
     new PosterJobs(art, new PosterStore(dir)).stop();
+  }
+
+  @Test
+  void whatTheAppMakesItselfIsMadeAtOnceWithoutThePainter() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    final Held held = new Held();
+    final PosterJobs jobs = new PosterJobs(art, store, held);
+    when(art.longSide()).thenReturn(40);
+    final byte[] photo = Pictures.png(80, 60);
+    final Poster poster =
+        new Poster(Pictures.ID, "bw", "", "", "", 0, "", 0, false, 0, "", Pictures.NOW);
+    jobs.submit(poster, Catalog.style("bw").orElseThrow(), photo);
+    // Nothing waits: it is kept already, made smaller, and the painter was never asked.
+    assertThat(held.tasks).isEmpty();
+    assertThat(jobs.get(Pictures.ID)).isEmpty();
+    assertThat(store.find(Pictures.ID)).contains(poster);
+    assertThat(Pictures.read(store.art(Pictures.ID).orElseThrow()).getWidth()).isEqualTo(40);
+    verify(art, org.mockito.Mockito.never()).paint(any(), any(), anyBoolean());
+
+    // A photo that can't be read fails like a painting does.
+    jobs.submit(
+        new Poster(SECOND, "puzzle", "", "", "", 0, "", 0, false, 0, "", Pictures.NOW),
+        Catalog.style("puzzle").orElseThrow(),
+        PHOTO);
+    assertThat(jobs.get(SECOND))
+        .contains(new PosterJobs.Job(PosterJobs.Stage.FAILED, PosterJobs.FAILED));
+  }
+
+  @Test
+  void aPostcardIsPaintedWideAndAnAgeIsAskedFor() throws Exception {
+    final PosterJobs jobs = new PosterJobs(art, new PosterStore(dir), new DirectExecutorService());
+    when(art.paint(any(), any(), anyBoolean())).thenReturn(ART);
+    final Style postcard = Catalog.style("postcard").orElseThrow();
+    jobs.submit(
+        new Poster(Pictures.ID, "postcard", "", "", "", 1, "dog", 2, true, 0, "Hi", Pictures.NOW),
+        postcard,
+        PHOTO);
+    verify(art).paint(Catalog.prompt(postcard, 1, "dog", 2, true, "Hi", 0), PHOTO, true);
+    final Style age = Catalog.style("age").orElseThrow();
+    jobs.submit(
+        new Poster(SECOND, "age", "", "", "", 1, "", 0, false, 85, "", Pictures.NOW), age, PHOTO);
+    verify(art).paint(Catalog.prompt(age, 1, "", 0, false, "", 85), PHOTO, false);
+    assertThat(Catalog.prompt(age, 1, "", 0, false, "", 85)).contains("about 85 years old");
   }
 }

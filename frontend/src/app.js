@@ -1,4 +1,4 @@
-// Poster Maker's page: a three-step wizard (the photo, the kind of poster, the words), the wait
+// Poster Maker's page: a three-step wizard (the photo, what to make of it, the words), the wait
 // while the picture is painted, the finished poster with its words to change, and the wall of
 // posters made. Everyone sees every poster; only its maker changes or deletes one.
 
@@ -68,6 +68,10 @@ function maker(headers = {}) {
   }
 }
 
+let kind = null
+let kinds = []
+let posterStyles = []
+let limits = {}
 let style = null
 let people = null
 let animal = ''
@@ -111,10 +115,21 @@ async function body(res) {
 /** Which steps are filled in: each "Next" needs its own, sending needs all three. */
 function ready() {
   // Somebody has to be in it: at least one person, or an animal.
-  const photo = Boolean(el('photo').files?.[0] && people !== null && (people !== '0' || animal))
+  const photo = Boolean((el('photo').files?.[0] || link()) && people !== null && (people !== '0' || animal))
+  const age = Number(el('age').value)
+  const what = Boolean(kind)
+    && (kind !== 'poster' || Boolean(style))
+    && (kind !== 'age' || (Number.isInteger(age) && age >= limits.ageMin && age <= limits.ageMax))
   el('btn-next-1').disabled = !photo
-  el('btn-next-2').disabled = !style
-  el('btn-make').disabled = !(photo && style && el('title').value.trim())
+  el('btn-next-2').disabled = !what
+  // Only a poster needs its title.
+  el('btn-make').disabled = !(photo && what && (kind !== 'poster' || el('title').value.trim()))
+}
+
+/** The link to a photo, when one that looks like a web link is typed. */
+function link() {
+  const url = el('photo-url').value.trim()
+  return /^https?:\/\/\S+$/i.test(url) ? url : ''
 }
 
 /** Shows one step of the wizard; the wall is under the first only. */
@@ -135,13 +150,31 @@ function preview() {
   const img = el('photo-preview')
   if (img.dataset.url) URL.revokeObjectURL(img.dataset.url)
   delete img.dataset.url
-  img.classList.toggle('hidden', !file)
+  // An uploaded photo wins over a link.
+  img.classList.toggle('hidden', !file && !link())
   if (file) {
     img.dataset.url = URL.createObjectURL(file)
     img.src = img.dataset.url
+  } else if (link()) {
+    img.src = link()
   } else {
     img.removeAttribute('src')
   }
+  ready()
+}
+
+/** Picks what to make: a poster (then its style is asked), a portrait, a puzzle, ... */
+function pick(id) {
+  kind = id
+  const chosen = kinds.find(k => k.id === id)
+  for (const b of el('kinds').children) b.classList.toggle('selected', b.dataset.id === id)
+  el('styles-box').classList.toggle('hidden', id !== 'poster')
+  el('age-box').classList.toggle('hidden', id !== 'age')
+  // What the app makes itself from the photo takes no wishes for the painter.
+  el('about-box').classList.toggle('hidden', !chosen.painted)
+  el('kind-hint').textContent = chosen.hint
+  el('kind-hint').classList.toggle('hidden', !chosen.hint)
+  el('title-label').textContent = id === 'poster' ? 'The title' : 'A title (optional)'
   ready()
 }
 
@@ -181,8 +214,10 @@ function home() {
 async function make(e) {
   e.preventDefault()
   const form = new FormData()
-  form.append('photo', el('photo').files[0])
-  form.append('style', style)
+  if (el('photo').files?.[0]) form.append('photo', el('photo').files[0])
+  else form.append('photoUrl', link())
+  form.append('style', kind === 'poster' ? style : kind)
+  if (kind === 'age') form.append('age', el('age').value)
   form.append('people', people)
   if (animal) {
     form.append('animal', animal)
@@ -195,7 +230,7 @@ async function make(e) {
     setMakerName(el('maker-name').value.trim())
     const res = await fetch(api('api/posters'), { method: 'POST', headers: maker(), body: form })
     const made = await body(res)
-    if (!res.ok) throw new Error(made.error || 'The poster couldn’t be started. Please try again.')
+    if (!res.ok) throw new Error(made.error || 'The picture couldn’t be started. Please try again.')
     remember(made.id)
     await wait(made.id)
   } catch (err) {
@@ -210,7 +245,7 @@ function working(job) {
   const ahead = job.ahead || 0
   el('working-title').textContent = job.stage === 'WAITING' && ahead > 0
     ? `Waiting for the painter… ${ahead} ahead of you`
-    : 'Painting your poster…'
+    : 'Making your picture…'
   el('working-sub').textContent = 'About a minute, sometimes a few. You can leave this page open.'
   if (ticker === null) {
     const began = Date.now()
@@ -266,14 +301,20 @@ async function wait(id) {
 
 // ── A poster ─────────────────────────────────────────────────────────────────
 
+/** What a picture is called: its title, or for an untitled one what it is. */
+function name(poster) {
+  return poster.title || poster.label || 'Untitled'
+}
+
 function show(poster) {
   current = poster
   const src = `${api(`api/posters/${poster.id}/image`)}?v=${Date.now()}`
   el('poster-image').src = src
-  el('poster-image').alt = `Poster: ${poster.title}`
+  el('poster-image').alt = name(poster)
   el('poster-download').href = src
-  el('poster-download').download = `${poster.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'poster'}.png`
+  el('poster-download').download = `${name(poster).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'poster'}.png`
   el('words-title').value = poster.title
+  el('words-title-label').textContent = posterStyles.includes(poster.style) ? 'The title' : 'A title (optional)'
   el('words-tagline').value = poster.tagline
   el('words-credit').value = poster.credit
   el('btn-words').disabled = false
@@ -293,7 +334,7 @@ async function reword(e) {
     tagline: el('words-tagline').value.trim(),
     credit: el('words-credit').value.trim(),
   }
-  if (!words.title) return showError('Please give the poster a title.')
+  if (!words.title && posterStyles.includes(current.style)) return showError('Please give the poster a title.')
   el('btn-words').disabled = true
   el('btn-words').textContent = 'Lettering…'
   try {
@@ -314,7 +355,7 @@ async function reword(e) {
 }
 
 async function remove() {
-  if (!window.confirm(`Delete “${current.title}”? This can’t be undone.`)) return
+  if (!window.confirm(`Delete “${name(current)}”? This can’t be undone.`)) return
   try {
     const res = await fetch(api(`api/posters/${current.id}`), { method: 'DELETE', headers: maker() })
     if (!res.ok && res.status !== 404) throw new Error()
@@ -340,7 +381,7 @@ async function loadWall() {
   el('wall').innerHTML = posters.map(p => `
     <button type="button" class="wall-poster" data-id="${escHtml(p.id)}">
       <img loading="lazy" alt="" src="${escHtml(api(`api/posters/${p.id}/image`))}?v=${encodeURIComponent(p.title + p.tagline + p.credit)}" />
-      <span>${escHtml(p.title)}${p.by ? `<small>by ${escHtml(p.by)}</small>` : ''}</span>
+      <span>${escHtml(name(p))}${p.by ? `<small>by ${escHtml(p.by)}</small>` : ''}</span>
     </button>`).join('')
 }
 
@@ -348,6 +389,12 @@ async function loadWall() {
 
 export async function start() {
   el('photo').addEventListener('change', preview)
+  el('photo-url').addEventListener('input', preview)
+  el('age').addEventListener('input', ready)
+  el('kinds').addEventListener('click', e => {
+    const b = e.target.closest('.choice')
+    if (b) pick(b.dataset.id)
+  })
   el('title').addEventListener('input', ready)
   el('poster-form').addEventListener('submit', make)
   el('words-form').addEventListener('submit', reword)
@@ -385,6 +432,13 @@ export async function start() {
     const res = await fetch(api('api/choices'))
     if (!res.ok) throw new Error()
     const choices = await res.json()
+    kinds = choices.kinds
+    limits = choices.limits
+    posterStyles = choices.styles.map(s => s.id)
+    el('age').min = limits.ageMin
+    el('age').max = limits.ageMax
+    el('kinds').innerHTML = kinds.map(k => `
+      <button type="button" class="choice" data-id="${escHtml(k.id)}"><span class="choice-emoji">${escHtml(k.emoji)}</span>${escHtml(k.label)}</button>`).join('')
     el('styles').innerHTML = choices.styles.map(s => `
       <button type="button" class="choice" data-id="${escHtml(s.id)}"><span class="choice-emoji">${escHtml(s.emoji)}</span>${escHtml(s.label)}</button>`).join('')
     for (const field of ['title', 'tagline', 'credit', 'about']) {

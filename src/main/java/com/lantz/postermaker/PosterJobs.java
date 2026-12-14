@@ -58,10 +58,17 @@ public class PosterJobs {
     this.worker = worker;
   }
 
-  /** Puts a poster in line to be painted from its photo. */
+  /**
+   * Puts a poster in line to be painted from its photo. A kind the app makes itself from the photo
+   * (black and white, a puzzle) doesn't wait for the painter: it is made before this returns.
+   */
   public void submit(final Poster poster, final Style style, final byte[] photo) {
     jobs.put(poster.id(), new Job(Stage.WAITING, null));
-    worker.execute(() -> make(poster, style, photo));
+    if (Catalog.kind(style).painted()) {
+      worker.execute(() -> make(poster, style, photo));
+    } else {
+      make(poster, style, photo);
+    }
   }
 
   /** A poster's job, while the app remembers it: waiting, painting, or failed. */
@@ -91,16 +98,21 @@ public class PosterJobs {
     jobs.put(poster.id(), new Job(Stage.PAINTING, null));
     final long start = System.nanoTime();
     try {
+      final Kind kind = Catalog.kind(style);
       final byte[] painted =
-          art.paint(
-              Catalog.prompt(
-                  style,
-                  poster.people(),
-                  poster.pet(),
-                  poster.animals(),
-                  poster.hats(),
-                  poster.about()),
-              photo);
+          kind.painted()
+              ? art.paint(
+                  Catalog.prompt(
+                      style,
+                      poster.people(),
+                      poster.pet(),
+                      poster.animals(),
+                      poster.hats(),
+                      poster.about(),
+                      poster.age()),
+                  photo,
+                  kind.wide())
+              : Effects.apply(kind.id(), photo, art.longSide(), poster.id().hashCode());
       store.save(poster, painted, Lettering.letter(painted, style, poster));
       jobs.remove(poster.id());
       log.info(

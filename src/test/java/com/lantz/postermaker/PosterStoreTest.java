@@ -59,7 +59,18 @@ class PosterStoreTest {
     final Poster older = Pictures.poster("Older", "", "");
     final Poster newer =
         new Poster(
-            OTHER, "western", "Newer", "", "", 2, "", 0, false, "", Pictures.NOW.plusSeconds(60));
+            OTHER,
+            "western",
+            "Newer",
+            "",
+            "",
+            2,
+            "",
+            0,
+            false,
+            0,
+            "",
+            Pictures.NOW.plusSeconds(60));
     store().save(older, new byte[] {1}, new byte[] {2});
     store().save(newer, new byte[] {1}, new byte[] {2});
     Files.createDirectories(dir.resolve("posters").resolve("empty"));

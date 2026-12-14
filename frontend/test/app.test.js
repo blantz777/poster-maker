@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { $, boot, calls, choosePhoto, flush, pick, reply, submit, text, type, visible } from './helpers.js'
+import { $, boot, calls, choosePhoto, flush, make, pick, reply, submit, text, type, visible } from './helpers.js'
 
 const DONE = { id: 'p1', stage: 'DONE', style: 'action', title: 'The Last Gardener', tagline: 'She finishes.', credit: 'A film', created: '2026-12-13T12:00:00Z', by: '', mine: true }
 const KEPT = [
@@ -155,6 +155,155 @@ describe('the wizard', () => {
   })
 })
 
+describe('what to make', () => {
+  it('offers the kinds, and asks a poster for its style', async () => {
+    await boot()
+    expect([...document.querySelectorAll('#kinds .choice')].map(b => b.dataset.id)).toEqual(['poster', 'portrait', 'age', 'bw'])
+    expect($('kinds').textContent).toContain('🖼️')
+    expect(visible('styles-box')).toBe(false)
+    expect(visible('age-box')).toBe(false)
+    choosePhoto('us.jpg')
+    document.querySelector('[data-people="1"]').click()
+    expect($('btn-next-2').disabled).toBe(true)
+
+    make('poster')
+    expect(visible('styles-box')).toBe(true)
+    expect(visible('about-box')).toBe(true)
+    expect(visible('kind-hint')).toBe(false)
+    expect(text('title-label')).toBe('The title')
+    // A poster needs its style, and then its title.
+    expect($('btn-next-2').disabled).toBe(true)
+    pick('Western')
+    expect($('btn-next-2').disabled).toBe(false)
+    expect($('btn-make').disabled).toBe(true)
+
+    make('portrait')
+    expect([...document.querySelectorAll('#kinds .selected')].map(b => b.dataset.id)).toEqual(['portrait'])
+    expect(visible('styles-box')).toBe(false)
+    expect(text('title-label')).toBe('A title (optional)')
+    expect($('btn-next-2').disabled).toBe(false)
+    // Anything but a poster can go without words.
+    expect($('btn-make').disabled).toBe(false)
+    // A click between the buttons picks nothing.
+    $('kinds').click()
+    expect(document.querySelector('#kinds .selected').dataset.id).toBe('portrait')
+  })
+
+  it('sends a kind as the style, without a title', async () => {
+    const { fetchMock } = await boot({ 'POST /api/posters': reply({ error: 'No.' }, { status: 400 }) })
+    choosePhoto('us.jpg')
+    document.querySelector('[data-people="1"]').click()
+    pick('Western')
+    make('portrait')
+    submit('poster-form')
+    await flush()
+    const sent = calls(fetchMock, 'POST', '/api/posters')[0][1].body
+    expect(sent.get('style')).toBe('portrait')
+    expect(sent.get('title')).toBe('')
+    expect(sent.has('age')).toBe(false)
+    expect(sent.has('photoUrl')).toBe(false)
+  })
+
+  it('asks another age for the age, within its limits', async () => {
+    const { fetchMock } = await boot({ 'POST /api/posters': reply({ error: 'No.' }, { status: 400 }) })
+    expect($('age').min).toBe('5')
+    expect($('age').max).toBe('100')
+    choosePhoto('us.jpg')
+    document.querySelector('[data-people="1"]').click()
+    make('age')
+    expect(visible('age-box')).toBe(true)
+    expect(text('kind-hint')).toBe('Older works well.')
+    expect(visible('kind-hint')).toBe(true)
+    for (const [age, ok] of [['', false], ['4', false], ['5', true], ['100', true], ['101', false], ['7.5', false], ['85', true]]) {
+      type('age', age)
+      expect($('btn-next-2').disabled, age).toBe(!ok)
+      expect($('btn-make').disabled, age).toBe(!ok)
+    }
+    submit('poster-form')
+    await flush()
+    const sent = calls(fetchMock, 'POST', '/api/posters')[0][1].body
+    expect(sent.get('style')).toBe('age')
+    expect(sent.get('age')).toBe('85')
+    make('portrait')
+    expect(visible('age-box')).toBe(false)
+  })
+
+  it('has no wishes for the painter when the app makes it itself', async () => {
+    await boot()
+    make('bw')
+    expect(visible('about-box')).toBe(false)
+    expect(text('kind-hint')).toBe('Made from the photo itself.')
+    make('portrait')
+    expect(visible('about-box')).toBe(true)
+    expect(visible('kind-hint')).toBe(false)
+  })
+})
+
+describe('a photo from a link', () => {
+  it('stands in for a chosen photo, and is shown', async () => {
+    const { fetchMock } = await boot({ 'POST /api/posters': reply({ error: 'No.' }, { status: 400 }) })
+    document.querySelector('[data-people="1"]').click()
+    expect($('btn-next-1').disabled).toBe(true)
+    for (const bad of ['us.jpg', 'ftp://example.com/us.jpg', 'https://exa mple.com/us.jpg', 'see https://example.com/us.jpg']) {
+      type('photo-url', bad)
+      expect($('btn-next-1').disabled, bad).toBe(true)
+      expect(visible('photo-preview'), bad).toBe(false)
+    }
+    type('photo-url', '  HTTPS://example.com/us.jpg ')
+    expect($('btn-next-1').disabled).toBe(false)
+    expect(visible('photo-preview')).toBe(true)
+    expect($('photo-preview').getAttribute('src')).toBe('HTTPS://example.com/us.jpg')
+    make('portrait')
+    submit('poster-form')
+    await flush()
+    const sent = calls(fetchMock, 'POST', '/api/posters')[0][1].body
+    expect(sent.get('photoUrl')).toBe('HTTPS://example.com/us.jpg')
+    expect(sent.has('photo')).toBe(false)
+
+    // A chosen photo wins over the link.
+    choosePhoto('us.jpg')
+    expect($('photo-preview').getAttribute('src')).toBe('blob:photo')
+    submit('poster-form')
+    await flush()
+    const again = calls(fetchMock, 'POST', '/api/posters')[1][1].body
+    expect(again.has('photoUrl')).toBe(false)
+    expect(again.get('photo').name).toBe('us.jpg')
+    type('photo-url', '')
+    expect(visible('photo-preview')).toBe(true)
+  })
+})
+
+describe('a picture without a title', () => {
+  const BW = { id: 'p3', style: 'bw', label: 'Black and white', title: '', tagline: '', credit: '', created: '2026-12-14T12:00:00Z', by: '', mine: true }
+
+  it('goes by what it is, and may stay untitled', async () => {
+    const { fetchMock } = await boot({
+      'GET /api/posters': reply([BW, { ...BW, id: 'p4', label: undefined }]),
+      'PUT /api/posters/p3/words': reply({ ...BW, tagline: 'Us' }),
+    })
+    expect($('wall').textContent).toContain('Black and white')
+    expect($('wall').textContent).toContain('Untitled')
+    document.querySelector('.wall-poster[data-id="p3"]').click()
+    expect($('poster-image').alt).toBe('Black and white')
+    expect($('poster-download').download).toBe('Black-and-white.png')
+    expect(text('words-title-label')).toBe('A title (optional)')
+    type('words-tagline', 'Us')
+    submit('words-form')
+    await flush()
+    expect(visible('error-box')).toBe(false)
+    expect(JSON.parse(calls(fetchMock, 'PUT', '/api/posters/p3/words')[0][1].body)).toEqual({ title: '', tagline: 'Us', credit: '' })
+    vi.stubGlobal('confirm', vi.fn(() => false))
+    $('btn-delete').click()
+    expect(window.confirm).toHaveBeenCalledWith('Delete “Black and white”? This can’t be undone.')
+  })
+
+  it('still needs one on a poster', async () => {
+    await boot({ 'GET /api/posters': reply(KEPT) })
+    document.querySelector('.wall-poster[data-id="p1"]').click()
+    expect(text('words-title-label')).toBe('The title')
+  })
+})
+
 describe('animals', () => {
   it('asks how many only when there is one, and sends both', async () => {
     const { fetchMock } = await boot({ 'POST /api/posters': reply({ error: 'No.' }, { status: 400 }) })
@@ -252,14 +401,14 @@ describe('making a poster', () => {
     expect(text('elapsed')).toBe('0:00')
     expect(localStorage.getItem('postermaker.pending')).toBe('p1')
     await vi.advanceTimersByTimeAsync(3000)
-    expect(text('working-title')).toBe('Painting your poster…')
+    expect(text('working-title')).toBe('Making your picture…')
     expect(text('elapsed')).toBe('0:03')
     await vi.advanceTimersByTimeAsync(3000)
-    expect(text('working-title')).toBe('Painting your poster…')
+    expect(text('working-title')).toBe('Making your picture…')
     await vi.advanceTimersByTimeAsync(3000)
     expect(visible('panel-poster')).toBe(true)
     expect($('poster-image').getAttribute('src')).toMatch(/^\/api\/posters\/p1\/image\?v=\d+$/)
-    expect($('poster-image').alt).toBe('Poster: The Last Gardener')
+    expect($('poster-image').alt).toBe('The Last Gardener')
     expect($('poster-download').getAttribute('download')).toBe('The-Last-Gardener.png')
     expect($('words-title').value).toBe('The Last Gardener')
     expect($('words-tagline').value).toBe('She finishes.')
@@ -426,7 +575,7 @@ describe('a poster', () => {
     })
     expect(JSON.parse(sent.body)).toEqual({ title: 'The First Gardener', tagline: '', credit: 'A film' })
     expect($('words-title').value).toBe('The First Gardener')
-    expect($('poster-image').alt).toBe('Poster: The First Gardener')
+    expect($('poster-image').alt).toBe('The First Gardener')
     expect($('poster-image').getAttribute('src')).not.toBe(before)
     expect($('btn-words').disabled).toBe(false)
     expect(text('btn-words')).toBe('Change the words')

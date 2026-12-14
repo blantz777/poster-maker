@@ -7,7 +7,13 @@ const markup = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script'))
 
 export const CHOICES = {
   styles: [{ id: 'action', label: 'Action thriller', emoji: '🕶️' }, { id: 'western', label: 'Western', emoji: '🤠' }],
-  limits: { title: 60, tagline: 120, credit: 80, about: 400, photoBytes: 10485760 },
+  kinds: [
+    { id: 'poster', label: 'Poster', emoji: '🎬', painted: true, hint: '' },
+    { id: 'portrait', label: 'Painted portrait', emoji: '🖼️', painted: true, hint: '' },
+    { id: 'age', label: 'Another age', emoji: '⏳', painted: true, hint: 'Older works well.' },
+    { id: 'bw', label: 'Black and white', emoji: '⚫', painted: false, hint: 'Made from the photo itself.' },
+  ],
+  limits: { title: 60, tagline: 120, credit: 80, about: 400, ageMin: 5, ageMax: 100, photoBytes: 10485760 },
 }
 
 /** A fetch Response stand-in. */
@@ -73,8 +79,14 @@ export function choosePhoto(...names) {
   return files
 }
 
-export const pick = label =>
-  [...document.querySelectorAll('#styles .choice')].find(b => b.textContent.includes(label)).click()
+/** Picks what to make, by its id. */
+export const make = id => document.querySelector(`#kinds [data-id="${id}"]`).click()
+
+/** Picks a poster style by its label, choosing the poster first. */
+export const pick = label => {
+  make('poster')
+  ;[...document.querySelectorAll('#styles .choice')].find(b => b.textContent.includes(label)).click()
+}
 
 /** The calls made to a "METHOD path". */
 export const calls = (fetchMock, method, url) =>

@@ -36,11 +36,13 @@ public class PosterController {
   static final int TAGLINE_MAX = 120;
   static final int CREDIT_MAX = 80;
   static final int ABOUT_MAX = 400;
+  static final int LINK_MAX = 2000;
 
   private final PosterJobs jobs;
   private final PosterStore store;
   private final PosterMakerProperties props;
   private final Makers makers;
+  private final PhotoFetcher fetcher;
   private final Clock clock;
 
   @Autowired
@@ -48,8 +50,9 @@ public class PosterController {
       final PosterJobs jobs,
       final PosterStore store,
       final PosterMakerProperties props,
-      final Makers makers) {
-    this(jobs, store, props, makers, Clock.systemUTC());
+      final Makers makers,
+      final PhotoFetcher fetcher) {
+    this(jobs, store, props, makers, fetcher, Clock.systemUTC());
   }
 
   PosterController(
@@ -57,11 +60,13 @@ public class PosterController {
       final PosterStore store,
       final PosterMakerProperties props,
       final Makers makers,
+      final PhotoFetcher fetcher,
       final Clock clock) {
     this.jobs = jobs;
     this.store = store;
     this.props = props;
     this.makers = makers;
+    this.fetcher = fetcher;
     this.clock = clock;
   }
 
@@ -74,10 +79,22 @@ public class PosterController {
    */
   public record Words(@Nullable String title, @Nullable String tagline, @Nullable String credit) {}
 
-  /** What the page offers: the kinds of poster and the limits of its fields. */
+  /** What the page offers: the kinds of picture, the poster styles and its fields' limits. */
   @GetMapping("/choices")
   public Map<String, Object> choices() {
     final Map<String, Object> view = new LinkedHashMap<>();
+    view.put(
+        "kinds",
+        Catalog.kinds().stream()
+            .map(
+                k ->
+                    Map.of(
+                        "id", k.id(),
+                        "label", k.label(),
+                        "emoji", k.emoji(),
+                        "painted", k.painted(),
+                        "hint", k.hint()))
+            .toList());
     view.put(
         "styles",
         Catalog.styles().stream()
@@ -90,6 +107,8 @@ public class PosterController {
             "tagline", TAGLINE_MAX,
             "credit", CREDIT_MAX,
             "about", ABOUT_MAX,
+            "ageMin", Catalog.AGE_MIN,
+            "ageMax", Catalog.AGE_MAX,
             "photoBytes", props.maxPhotoBytes()));
     return view;
   }
@@ -98,13 +117,15 @@ public class PosterController {
    * Starts a poster.
    *
    * @param photo a photo of whoever the poster shows (JPEG, PNG, or anything else Java reads)
-   * @param style the kind of poster
+   * @param photoUrl instead of {@code photo}: a public web link to one
+   * @param style the kind of picture ({@link Kind#id()}), or for a poster its style
+   * @param age the age to show the people at, for the kind "another age"
    * @param people how many people the photo shows, 0 to 5 (5 for more); 0 only beside an animal
    * @param animal the kind of animal in the photo: dog, cat, bird or pet (any other); empty or
    *     missing for none
    * @param animals how many of them, 1 to 3 (3 for more); 1 when missing
    * @param hats whether someone in the photo wears a hat that should stay on
-   * @param title the big words
+   * @param title the big words; required on a poster only
    * @param tagline the line with them (optional)
    * @param credit the small line at the foot (optional)
    * @param about what the picture should bring out (optional)
@@ -113,7 +134,9 @@ public class PosterController {
   @PostMapping("/posters")
   public ResponseEntity<Map<String, String>> make(
       @RequestParam(required = false) final @Nullable MultipartFile photo,
+      @RequestParam(required = false) final @Nullable String photoUrl,
       @RequestParam(required = false) final @Nullable String style,
+      @RequestParam(required = false) final @Nullable Integer age,
       @RequestParam(required = false) final @Nullable Integer people,
       @RequestParam(required = false) final @Nullable String animal,
       @RequestParam(required = false) final @Nullable Integer animals,
@@ -124,31 +147,54 @@ public class PosterController {
       @RequestParam(required = false) final @Nullable String about)
       throws IOException {
     final Optional<Style> chosen = Catalog.style(clean(style, TITLE_MAX));
-    if (chosen.isEmpty()) return problem("Please choose a kind of poster.");
-    if (people == null || people < 0 || people > Catalog.MAX_PEOPLE) {
-      return problem("Please say how many people are in the photo.");
-    }
+    if (chosen.isEmpty()) return problem("Please choose a kind of picture.");
+    final Kind kind = Catalog.kind(chosen.get());
     final String pet = clean(animal, TITLE_MAX);
     if (!pet.isEmpty() && !Catalog.ANIMALS.contains(pet)) {
       return problem("Please say what kind of animal is in the photo.");
     }
-    if (people == 0 && pet.isEmpty()) {
-      return problem("Please say who is in the photo: at least one person or an animal.");
+    // How many are in the photo matters to the painter only: the app's own kinds keep it whole.
+    if (kind.painted()) {
+      if (people == null || people < 0 || people > Catalog.MAX_PEOPLE) {
+        return problem("Please say how many people are in the photo.");
+      }
+      if (people == 0 && pet.isEmpty()) {
+        return problem("Please say who is in the photo: at least one person or an animal.");
+      }
+    }
+    final boolean aged = Kind.AGE.equals(kind.id());
+    if (aged && (people == null || people < 1)) {
+      return problem("Another age needs at least one person in the photo.");
+    }
+    final int years = aged && age != null ? age : 0;
+    if (aged && (years < Catalog.AGE_MIN || years > Catalog.AGE_MAX)) {
+      return problem("Please give an age from " + Catalog.AGE_MIN + " to " + Catalog.AGE_MAX + ".");
     }
     final int pets =
         pet.isEmpty() ? 0 : Math.clamp(animals == null ? 1 : animals, 1, Catalog.MAX_ANIMALS);
     final String heading = clean(title, TITLE_MAX);
-    if (heading.isEmpty()) return problem("Please give the poster a title.");
-    if (photo == null || photo.isEmpty()) return problem("Please choose a photo.");
-    if (photo.getSize() > props.maxPhotoBytes()) {
+    if (kind.poster() && heading.isEmpty()) return problem("Please give the poster a title.");
+    final String link = clean(photoUrl, LINK_MAX);
+    final MultipartFile file = photo != null && !photo.isEmpty() ? photo : null;
+    final boolean uploaded = file != null;
+    if (file == null && link.isEmpty()) return problem("Please choose a photo.");
+    if (file != null && file.getSize() > props.maxPhotoBytes()) {
       return problem(
           "That photo is too large. Please use one under "
               + props.maxPhotoBytes() / (1024 * 1024)
               + " MB.");
     }
-    final byte[] bytes = photo.getBytes();
+    final byte[] bytes;
+    try {
+      bytes = file != null ? file.getBytes() : fetcher.photo(link);
+    } catch (PhotoFetcher.Refused e) {
+      return problem(String.valueOf(e.getMessage()));
+    }
     if (!picture(bytes)) {
-      return problem("That file isn't a photo this can read. Please use a JPEG or PNG.");
+      return problem(
+          uploaded
+              ? "That file isn't a photo this can read. Please use a JPEG or PNG."
+              : "That link isn't a photo this can read. Please use a link to a JPEG or PNG.");
     }
     if (jobs.waiting() >= props.maxWaiting()) {
       return problem("Too many posters are waiting to be painted. Please try again in a while.");
@@ -172,10 +218,11 @@ public class PosterController {
             heading,
             clean(tagline, TAGLINE_MAX),
             clean(credit, CREDIT_MAX),
-            people,
+            people == null ? 0 : people,
             pet,
             pets,
             Boolean.TRUE.equals(hats),
+            years,
             clean(about, ABOUT_MAX),
             clock.instant());
     makers.claim(poster.id());
@@ -240,7 +287,7 @@ public class PosterController {
     }
     if (!makers.may(id)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     final String heading = clean(words.title(), TITLE_MAX);
-    if (heading.isEmpty()) {
+    if (Catalog.kind(style.get()).poster() && heading.isEmpty()) {
       return ResponseEntity.badRequest().body(Map.of("error", "Please give the poster a title."));
     }
     final Poster changed =
@@ -268,6 +315,8 @@ public class PosterController {
     final Map<String, Object> view = new LinkedHashMap<>();
     view.put("id", poster.id());
     view.put("style", poster.style());
+    // What an untitled picture is called on the wall.
+    view.put("label", Catalog.style(poster.style()).map(Style::label).orElse(""));
     view.put("title", poster.title());
     view.put("tagline", poster.tagline());
     view.put("credit", poster.credit());

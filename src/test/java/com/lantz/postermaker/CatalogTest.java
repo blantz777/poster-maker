@@ -159,4 +159,97 @@ class CatalogTest {
       assertThat(Catalog.styles()).allSatisfy(s -> assertThat(families).contains(s.font()));
     }
   }
+
+  @Test
+  void offersTheKindsWithThePosterFirst() {
+    assertThat(Catalog.kinds())
+        .extracting(Kind::id)
+        .containsExactly(
+            "poster",
+            "portrait",
+            "mugshot",
+            "postcard",
+            "oldphoto",
+            "age",
+            "bw",
+            "negative",
+            "puzzle");
+    assertThat(Catalog.kinds())
+        .filteredOn(Kind::wide)
+        .extracting(Kind::id)
+        .containsExactly("postcard");
+    assertThat(Catalog.kinds())
+        .filteredOn(k -> !k.painted())
+        .extracting(Kind::id)
+        .containsExactly("bw", "negative", "puzzle");
+    assertThat(Catalog.kinds())
+        .filteredOn(Kind::poster)
+        .extracting(Kind::id)
+        .containsExactly("poster");
+    // Every kind but the poster has a style of its own, which is not a poster style.
+    assertThat(Catalog.styles()).hasSize(10);
+    for (final Kind kind : Catalog.kinds()) {
+      if (kind.poster()) continue;
+      final Style style = Catalog.style(kind.id()).orElseThrow();
+      assertThat(Catalog.styles()).doesNotContain(style);
+      assertThat(Catalog.kind(style)).isEqualTo(kind);
+      assertThat(style.label()).isEqualTo(kind.label());
+      assertThat(style.emoji()).isEqualTo(kind.emoji());
+      assertThat(style.titleBelow()).isTrue();
+    }
+    assertThat(Catalog.style("poster")).isEmpty();
+    for (final Style style : Catalog.styles()) {
+      assertThat(Catalog.kind(style).id()).isEqualTo("poster");
+    }
+    assertThat(Catalog.AGE_MIN).isEqualTo(5);
+    assertThat(Catalog.AGE_MAX).isEqualTo(100);
+  }
+
+  @Test
+  void theOtherPaintedKindsKeepTheHeadsLikeAPoster() {
+    assertThat(Catalog.prompt(Catalog.style("portrait").orElseThrow(), 1, "", 0, false, "", 40))
+        .isEqualTo(
+            "Keep this person's head exactly as they are in the photo: the same faces, the same"
+                + " expressions and the same hair. Nothing is added to or taken off anyone's head"
+                + " or face. The picture shows exactly this one person and nobody else. Change"
+                + " only the background, to a dark painted studio backdrop, and the clothes below"
+                + " the neck, to formal dark clothes, in the style of a classical oil portrait"
+                + " with visible brushwork and warm light. "
+                + Catalog.FRAMING
+                + " "
+                + Catalog.NO_WORDS);
+    assertThat(Catalog.prompt(Catalog.style("mugshot").orElseThrow(), 1, false, ""))
+        .contains(
+            "to a booking room wall with horizontal height lines", "police booking photograph");
+    assertThat(Catalog.prompt(Catalog.style("postcard").orElseThrow(), 2, false, ""))
+        .contains("a sunny seaside promenade", "a colourful vintage holiday postcard");
+    assertThat(Catalog.prompt(Catalog.style("oldphoto").orElseThrow(), 1, false, ""))
+        .contains("sepia cabinet card photograph from the 1890s", "Victorian clothes");
+  }
+
+  @Test
+  void anotherAgeChangesOnlyThePeoplesAge() {
+    final Style age = Catalog.style("age").orElseThrow();
+    assertThat(Catalog.prompt(age, 1, "", 0, true, "", 85))
+        .isEqualTo(
+            "Show the person in this photo as they would look at about 85 years old: clearly the"
+                + " same person, with the same face shape, nose, eyes and expression, but with"
+                + " the skin, hair and build of someone that age. Everything else stays as it is"
+                + " in the photo: the clothes and the background. The picture shows exactly this"
+                + " one person and nobody else. "
+                + Catalog.NO_WORDS);
+    assertThat(Catalog.prompt(age, 2, "dog", 1, false, "In the rain", 30))
+        .isEqualTo(
+            "Show each person in this photo as they would look at about 30 years old: clearly"
+                + " the same people, with the same face shape, nose, eyes and expression, but"
+                + " with the skin, hair and build of someone that age. Everything else stays as"
+                + " it is in the photo: the clothes and the background, and the dog. The picture"
+                + " shows exactly these two people and this one dog, and nobody else. In the"
+                + " rain. "
+                + Catalog.NO_WORDS);
+    assertThat(Catalog.prompt(age, 1, "", 0, false, "Smiling.", 9))
+        .contains("nobody else. Smiling. The picture has no text");
+    assertThat(Catalog.shown(0, "cat", 2)).isEqualTo("exactly these two cats and nobody else");
+    assertThat(Catalog.shown(3, "", 0)).isEqualTo("exactly these three people and nobody else");
+  }
 }

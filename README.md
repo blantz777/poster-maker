@@ -1,9 +1,22 @@
 # Poster Maker
 
-A poster from a photo and a few words, in three steps: choose a photo of one person or a few, a pet, or both, and
-say how many people and which animals are in it; pick a kind of poster (action thriller, romantic comedy, western,
-magazine cover, ...); type a title, and optionally a tagline and a line of small print. The people in the photo are painted into the scene, and the
-words are lettered on the picture exactly as typed.
+A picture from a photo and a few words, in three steps: choose a photo of one person or a few, a
+pet, or both (a file, or a link to one on the web), and say how many people and which animals are
+in it; pick what to make of it; type a title, and optionally a tagline and a line of small print.
+The words are lettered on the picture exactly as typed.
+
+What it makes (`Catalog.kinds()`):
+
+| Kind | How |
+|---|---|
+| Poster | painted, in one of ten styles (action thriller, romantic comedy, western, magazine cover, ...); the one kind that needs a title |
+| Painted portrait, mug shot, old photograph | painted like a poster: the heads kept, the background and clothes changed |
+| Postcard | the same, lying on its side (the settings' width and height swapped) |
+| Another age | painted: the people shown at an age from 5 to 100, everything else as photographed. Older works well; younger is a guess (a trial made a 25-year-old who was someone else) |
+| Black and white, negative, unfinished puzzle | made by the app itself from the photo (`Effects`), at once and without the painter, so the faces are exactly the photo's |
+
+A photo booth strip and a sheet of several ages are not built: one picture of four frames lost
+the faces in a trial (2026-12-14), so each needs several paintings put together.
 
 Runs on defiant, port 8087. Since 2026-12-14 it is also public, without a sign-in, at
 `https://www.blantz.net/posters/` (Apache there passes `/posters/` on; the page's paths are
@@ -38,7 +51,10 @@ relative, so nothing is set here).
    poster). Because the painted picture is kept, the words can be changed afterwards in a moment
    without painting again.
 
-Posters are painted one at a time (`PosterJobs`); the page shows how many are ahead.
+Posters are painted one at a time (`PosterJobs`); the page shows how many are ahead. What the app
+makes itself (black and white, negative, puzzle) does not wait in that line: it is made while the
+request is answered. `Effects` turns a phone's photo upright first (the JPEG's EXIF orientation,
+which Java's own reader ignores) and makes it no larger than a painted picture.
 
 ## Photos
 
@@ -46,6 +62,14 @@ The photo is used once. It is held in memory from the upload until its picture i
 never written to disk by this app; the router and the art server pass it on in memory too (the art
 server writes it to a temporary folder for the model and removes it straight after). JPEG and PNG
 are taken, up to 10 MB.
+
+A photo can also be given as a web link (`photoUrl`). `PhotoFetcher` downloads it into memory,
+with the same size limit, and only from the public internet: an `http` or `https` link whose host
+resolves to nothing on this machine or a private network, with every redirect (at most three)
+checked the same way, since the page is open to anyone.
+
+What is kept is the picture made, not the photo. For black and white, negative and the puzzle
+that picture is the photo itself with the effect on it.
 
 ## Who may change what
 
@@ -72,8 +96,8 @@ default): that header is what tells an outside visitor from the home network.
 
 | | |
 |---|---|
-| `GET /api/choices` | the styles (`id`, `label`, `emoji`) and the fields' limits |
-| `POST /api/posters` | multipart: `photo`, `style`, `people` (0 to 5; 5 means more; 0 only with an animal), `animal`? (`dog`, `cat`, `bird`, or `pet` for any other), `animals`? (how many, 1 to 3; 3 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
+| `GET /api/choices` | the kinds (`id`, `label`, `emoji`, `painted`, `hint`), the poster styles (`id`, `label`, `emoji`) and the fields' limits |
+| `POST /api/posters` | multipart: `photo` or `photoUrl` (a public web link), `style` (a poster style, or a kind other than the poster), `age`? (5 to 100, for the kind `age`), `people` (0 to 5; 5 means more; 0 only with an animal), `animal`? (`dog`, `cat`, `bird`, or `pet` for any other), `animals`? (how many, 1 to 3; 3 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
 | `GET /api/posters/{id}` | `stage` `WAITING` (with `ahead`), `PAINTING`, `DONE` (with the words) or `FAILED` (with `error`) |
 | `GET /api/posters` | the posters made, newest first, each with `by` and `mine` |
 | `GET /api/posters/{id}/image` | the poster, PNG |
@@ -110,7 +134,9 @@ are in `deploy/com.lantz.poster-maker.plist`. `restart.sh` restarts it.
 
 ```
 src/main/java/com/lantz/postermaker/
-  Catalog, Style        the kinds of poster and their prompts
+  Catalog, Kind, Style  the kinds of picture, the poster styles and their prompts
+  Effects               black and white, negative, puzzle: made from the photo itself
+  PhotoFetcher          a photo from a web link, public addresses only
   ArtClient             the router's /v1/images/art
   Lettering             the words, drawn on the painted picture
   PosterJobs            the line: paint, letter, keep

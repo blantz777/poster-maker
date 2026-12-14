@@ -18,7 +18,7 @@
   <div class="header-icon">🎬</div>
   <div>
     <div class="header-title">Poster Maker</div>
-    <div class="header-sub">A poster from a photo and a few words</div>
+    <div class="header-sub">Posters, portraits and more from a photo</div>
   </div>
 </div>
 
@@ -30,21 +30,24 @@
     <form id="poster-form" autocomplete="off">
       <div class="steps" id="steps">
         <span class="step-dot" data-step="1">1 · The photo</span>
-        <span class="step-dot" data-step="2">2 · The poster</span>
+        <span class="step-dot" data-step="2">2 · The picture</span>
         <span class="step-dot" data-step="3">3 · The words</span>
       </div>
 
       <!-- Step 1: the photo -->
       <div id="step-1">
-        <h1 class="question">Put someone on a poster</h1>
+        <h1 class="question">Start with a photo</h1>
         <p class="lead">
-          Start with a photo of one person or a few, a pet, or both. They are painted into the
-          scene you pick next, and your words are lettered on it exactly as you type them. The photo is used
-          once to paint the picture and is not kept.
+          A photo of one person or a few, a pet, or both. Next you pick what to make of it: a
+          film poster, a painted portrait, a mug shot, a postcard, a puzzle and more. Your words
+          are lettered on it exactly as you type them. The photo itself is not kept, only the
+          picture made from it.
         </p>
 
         <label class="field-label" for="photo">A photo, with the faces clear</label>
         <input type="file" id="photo" accept="image/jpeg,image/png" />
+        <label class="field-label" for="photo-url">Or a link to a photo on the web</label>
+        <input type="url" id="photo-url" maxlength="2000" placeholder="https://…/photo.jpg" />
         <img id="photo-preview" class="photo-preview hidden" alt="The photo you chose" />
 
         <div class="field-label">How many people are in the photo?</div>
@@ -79,17 +82,30 @@
         <div class="hint">People look most like themselves with their hat left on: the painter has to make up whatever a hat hides.</div>
 
         <div class="btn-row">
-          <button type="button" class="btn" id="btn-next-1">Next: the kind of poster</button>
+          <button type="button" class="btn" id="btn-next-1">Next: what to make</button>
         </div>
       </div>
 
       <!-- Step 2: the kind of poster -->
       <div id="step-2" class="hidden">
-        <h1 class="question">What kind of poster?</h1>
-        <div class="choices" id="styles"></div>
+        <h1 class="question">What should it be?</h1>
+        <div class="choices" id="kinds"></div>
+        <div class="hint hidden" id="kind-hint"></div>
 
-        <label class="field-label" for="about">Anything the picture should show? (optional)</label>
-        <textarea id="about" placeholder="e.g. She holds a watering can like a secret weapon"></textarea>
+        <div id="styles-box" class="hidden">
+          <div class="field-label">What kind of poster?</div>
+          <div class="choices" id="styles"></div>
+        </div>
+
+        <div id="age-box" class="hidden">
+          <label class="field-label" for="age">At what age?</label>
+          <input type="number" id="age" inputmode="numeric" placeholder="e.g. 85" />
+        </div>
+
+        <div id="about-box">
+          <label class="field-label" for="about">Anything the picture should show? (optional)</label>
+          <textarea id="about" placeholder="e.g. She holds a watering can like a secret weapon"></textarea>
+        </div>
 
         <div class="btn-row">
           <button type="button" class="btn-outline" id="btn-back-2">Back</button>
@@ -100,7 +116,7 @@
       <!-- Step 3: the words -->
       <div id="step-3" class="hidden">
         <h1 class="question">What should it say?</h1>
-        <label class="field-label" for="title">The title</label>
+        <label class="field-label" for="title" id="title-label">The title</label>
         <input type="text" id="title" placeholder="e.g. The Last Gardener" />
 
         <label class="field-label" for="tagline">A tagline (optional)</label>
@@ -115,13 +131,13 @@
 
         <div class="btn-row">
           <button type="button" class="btn-outline" id="btn-back-3">Back</button>
-          <button type="submit" class="btn" id="btn-make">Make the poster</button>
+          <button type="submit" class="btn" id="btn-make">Make it</button>
         </div>
       </div>
     </form>
 
     <div id="wall-box" class="hidden">
-      <div class="wall-title">Posters made here</div>
+      <div class="wall-title">Made here</div>
       <div class="wall" id="wall"></div>
     </div>
   </div>
@@ -150,7 +166,7 @@
     <form id="words-form" class="card" autocomplete="off">
       <div class="song-title">Change the words</div>
       <div class="hint">The picture stays as it is; only the lettering is done again.</div>
-      <label class="field-label" for="words-title">The title</label>
+      <label class="field-label" for="words-title" id="words-title-label">The title</label>
       <input type="text" id="words-title" />
       <label class="field-label" for="words-tagline">A tagline (optional)</label>
       <input type="text" id="words-tagline" />

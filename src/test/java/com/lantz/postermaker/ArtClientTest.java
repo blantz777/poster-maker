@@ -42,7 +42,7 @@ class ArtClientTest {
   void asksForAPosterFromThePhotoAndAnswersThePng() throws Exception {
     router.stubFor(post("/v1/images/art").willReturn(aResponse().withStatus(200).withBody(PNG)));
 
-    assertThat(art.paint("a western poster", new byte[] {'A', 'B', 'C'})).isEqualTo(PNG);
+    assertThat(art.paint("a western poster", new byte[] {'A', 'B', 'C'}, false)).isEqualTo(PNG);
 
     router.verify(
         postRequestedFor(urlEqualTo("/v1/images/art"))
@@ -57,7 +57,7 @@ class ArtClientTest {
   @Test
   void aRefusalIsAnError() {
     router.stubFor(post("/v1/images/art").willReturn(aResponse().withStatus(503)));
-    assertThatThrownBy(() -> art.paint("p", new byte[] {1}))
+    assertThatThrownBy(() -> art.paint("p", new byte[] {1}, false))
         .isInstanceOf(IOException.class)
         .hasMessage("art error: HTTP 503 from the router");
   }
@@ -65,7 +65,7 @@ class ArtClientTest {
   @Test
   void noPictureIsAnError() {
     router.stubFor(post("/v1/images/art").willReturn(aResponse().withStatus(200)));
-    assertThatThrownBy(() -> art.paint("p", new byte[] {1}))
+    assertThatThrownBy(() -> art.paint("p", new byte[] {1}, false))
         .isInstanceOf(IOException.class)
         .hasMessage("art error: no picture");
   }
@@ -75,6 +75,23 @@ class ArtClientTest {
     router.stubFor(
         post("/v1/images/art")
             .willReturn(aResponse().withStatus(200).withBody(PNG).withFixedDelay(7000)));
-    assertThatThrownBy(() -> art.paint("p", new byte[] {1})).isInstanceOf(IOException.class);
+    assertThatThrownBy(() -> art.paint("p", new byte[] {1}, false)).isInstanceOf(IOException.class);
+  }
+
+  @Test
+  void aWidePictureSwapsTheSides() throws Exception {
+    router.stubFor(post("/v1/images/art").willReturn(aResponse().withStatus(200).withBody(PNG)));
+    art.paint("a postcard", new byte[] {'A', 'B', 'C'}, true);
+    router.verify(
+        postRequestedFor(urlEqualTo("/v1/images/art"))
+            .withRequestBody(
+                equalToJson(
+                    "{\"kind\":\"poster\",\"prompt\":\"a postcard\","
+                        + "\"width\":480,\"height\":320,\"image\":\"QUJD\"}")));
+    assertThat(art.longSide()).isEqualTo(480);
+    assertThat(
+            new ArtClient(new PosterMakerProperties("http://x", 5, 640, 480, "p", 3, 2, 1, 4096))
+                .longSide())
+        .isEqualTo(640);
   }
 }

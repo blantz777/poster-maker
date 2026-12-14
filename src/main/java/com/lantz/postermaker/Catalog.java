@@ -3,7 +3,7 @@ package com.lantz.postermaker;
 import java.util.List;
 import java.util.Optional;
 
-/** The kinds of poster on offer, and the picture model's prompt for each. */
+/** The kinds of picture and of poster on offer, and the picture model's prompt for each. */
 public final class Catalog {
 
   /** Kept out of every picture: the app letters the words itself, spelled as typed. */
@@ -153,16 +153,144 @@ public final class Catalog {
               0xFFFFFF,
               true));
 
+  /** The youngest and the oldest age a person may be shown at. */
+  public static final int AGE_MIN = 5;
+
+  public static final int AGE_MAX = 100;
+
+  private static final List<Kind> KINDS =
+      List.of(
+          new Kind(Kind.POSTER, "Poster", "🎬", false, true, ""),
+          new Kind("portrait", "Painted portrait", "🖼️", false, true, ""),
+          new Kind("mugshot", "Mug shot", "🚔", false, true, ""),
+          new Kind("postcard", "Postcard", "🏖️", true, true, ""),
+          new Kind(
+              "oldphoto",
+              "Old photograph",
+              "📜",
+              false,
+              true,
+              "A studio photograph of the 1890s. Faces drift a little more here than on a"
+                  + " poster."),
+          new Kind(
+              Kind.AGE,
+              "Another age",
+              "⏳",
+              false,
+              true,
+              "Older works well. Younger is a guess: the painter has never seen that face."),
+          new Kind(
+              "bw",
+              "Black and white",
+              "⚫",
+              false,
+              false,
+              "Made from the photo itself, at once: no painting, so the faces are exactly"
+                  + " yours."),
+          new Kind(
+              "negative",
+              "Negative",
+              "🎞️",
+              false,
+              false,
+              "Made from the photo itself, at once: light and dark, and every colour, swapped."),
+          new Kind(
+              "puzzle",
+              "Unfinished puzzle",
+              "🧩",
+              false,
+              false,
+              "Made from the photo itself, at once: a jigsaw with a few pieces still missing."));
+
+  /** How the kinds other than the poster are painted and lettered; their ids are the kinds'. */
+  private static final List<Style> SPECIALS =
+      List.of(
+          new Style(
+              "portrait",
+              "Painted portrait",
+              "🖼️",
+              "a classical oil portrait with visible brushwork and warm light",
+              "a dark painted studio backdrop",
+              "formal dark clothes",
+              false,
+              "Baskerville",
+              false,
+              false,
+              0xF4E9D0,
+              true),
+          new Style(
+              "mugshot",
+              "Mug shot",
+              "🚔",
+              "a police booking photograph in harsh flat flash light, facing the camera squarely",
+              "a booking room wall with horizontal height lines",
+              "plain crumpled everyday clothes",
+              false,
+              "Courier New",
+              false,
+              true,
+              0xFFFFFF,
+              true),
+          new Style(
+              "postcard",
+              "Postcard",
+              "🏖️",
+              "a colourful vintage holiday postcard",
+              "a sunny seaside promenade with palm trees and a blue sea",
+              "bright holiday shirts",
+              false,
+              "Georgia",
+              true,
+              false,
+              0xFFF3D6,
+              true),
+          new Style(
+              "oldphoto",
+              "Old photograph",
+              "📜",
+              "a faded sepia cabinet card photograph from the 1890s, with soft focus, scratches"
+                  + " and worn edges",
+              "a painted photographer's studio backdrop of the 1890s",
+              "Victorian clothes with high collars",
+              false,
+              "Baskerville",
+              false,
+              false,
+              0xF4E9D0,
+              true),
+          plain(Kind.AGE, "Another age", "⏳"),
+          plain("bw", "Black and white", "⚫"),
+          plain("negative", "Negative", "🎞️"),
+          plain("puzzle", "Unfinished puzzle", "🧩"));
+
   private Catalog() {}
 
-  /** Every style, in the page's order. */
+  /** A style that only letters: its picture is not described by a place and clothes. */
+  private static Style plain(final String id, final String label, final String emoji) {
+    return new Style(
+        id, label, emoji, "", "", "", false, "Helvetica Neue", false, false, 0xFFFFFF, true);
+  }
+
+  /** Every poster style, in the page's order. */
   public static List<Style> styles() {
     return STYLES;
   }
 
-  /** The style with an id. */
+  /** Every kind of picture, in the page's order; the poster first. */
+  public static List<Kind> kinds() {
+    return KINDS;
+  }
+
+  /** The style with an id: a poster style, or the style of another kind. */
   public static Optional<Style> style(final String id) {
-    return STYLES.stream().filter(s -> s.id().equals(id)).findFirst();
+    return java.util.stream.Stream.concat(STYLES.stream(), SPECIALS.stream())
+        .filter(s -> s.id().equals(id))
+        .findFirst();
+  }
+
+  /** The kind a style belongs to: its own, or the poster for a poster style. */
+  public static Kind kind(final Style style) {
+    return KINDS.stream().filter(k -> k.id().equals(style.id())).findFirst().orElse(KINDS.get(0));
   }
 
   /**
@@ -231,7 +359,58 @@ public final class Catalog {
    */
   public static String prompt(
       final Style style, final int people, final boolean hats, final String about) {
-    return prompt(style, people, "", 0, hats, about);
+    return prompt(style, people, "", 0, hats, about, 0);
+  }
+
+  /** What the picture model is asked to paint, for people and animals at the age they are. */
+  public static String prompt(
+      final Style style,
+      final int people,
+      final String animal,
+      final int count,
+      final boolean hats,
+      final String about) {
+    return prompt(style, people, animal, count, hats, about, 0);
+  }
+
+  /**
+   * Who the picture shows: the people, the animals, or both, and nobody else.
+   *
+   * @param people how many people the photo shows
+   * @param animal the kind of animal in the photo; empty for none
+   * @param count how many of them
+   */
+  static String shown(final int people, final String animal, final int count) {
+    if (animal.isEmpty()) return who(people);
+    if (people <= 0) return "exactly " + animals(animal, count, true) + " and nobody else";
+    return who(people).replace(" and nobody else", "")
+        + " and "
+        + animals(animal, count, true)
+        + ", and nobody else";
+  }
+
+  /**
+   * The prompt that shows the photo's people at another age. Everything else stays as photographed,
+   * so nothing is said of a place or clothes.
+   */
+  private static String aged(
+      final int people, final String animal, final int count, final int age, final String about) {
+    final boolean one = people <= 1;
+    return "Show "
+        + (one ? "the person" : "each person")
+        + " in this photo as they would look at about "
+        + age
+        + " years old: clearly the same "
+        + (one ? "person" : "people")
+        + ", with the same face shape, nose, eyes and expression, but with the skin, hair and"
+        + " build of someone that age. Everything else stays as it is in the photo: the clothes"
+        + " and the background"
+        + (animal.isEmpty() ? "" : ", and " + animals(animal, count, false))
+        + ". The picture shows "
+        + shown(people, animal, count)
+        + ". "
+        + (about.isEmpty() ? "" : about + (about.endsWith(".") ? " " : ". "))
+        + NO_WORDS;
   }
 
   /**
@@ -253,6 +432,7 @@ public final class Catalog {
    *     naming hats where there are none puts one on somebody. Said plainly: adding "nobody else
    *     gets a hat" took the hat off its wearer three times in three
    * @param about what the maker wants brought out; empty for nothing
+   * @param age the age to show the people at, for the kind {@link Kind#AGE}; otherwise unused
    */
   public static String prompt(
       final Style style,
@@ -260,7 +440,9 @@ public final class Catalog {
       final String animal,
       final int count,
       final boolean hats,
-      final String about) {
+      final String about,
+      final int age) {
+    if (Kind.AGE.equals(style.id())) return aged(people, animal, count, age, about);
     final String hat = hats ? HATS : "";
     final boolean pets = !animal.isEmpty();
     final boolean alone = pets && people <= 0;
@@ -269,15 +451,7 @@ public final class Catalog {
         alone
             ? animals(animal, count, false)
             : heads(people) + (pets ? " and " + animals(animal, count, false) : "");
-    final String shown =
-        alone
-            ? "exactly " + animals(animal, count, true) + " and nobody else"
-            : pets
-                ? who(people).replace(" and nobody else", "")
-                    + " and "
-                    + animals(animal, count, true)
-                    + ", and nobody else"
-                : who(people);
+    final String shown = shown(people, animal, count);
     final String same =
         pets ? ", and the same " + coat(animal) + ", markings and colours on each animal" : "";
     final String start =

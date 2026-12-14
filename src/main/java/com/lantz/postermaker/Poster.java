@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  *     none
  * @param animals how many of them
  * @param hats whether someone in the photo wore a hat that was to stay on
+ * @param age the age the people were to be shown at, for the kind "another age"; 0 otherwise
  * @param about what the maker asked the picture to bring out; empty for nothing
  * @param created when it was asked for
  */
@@ -30,13 +31,25 @@ public record Poster(
     @Nullable String animal,
     int animals,
     boolean hats,
+    int age,
     String about,
     Instant created) {
 
   /** The same poster with other words. */
   public Poster worded(final String newTitle, final String newTagline, final String newCredit) {
     return new Poster(
-        id, style, newTitle, newTagline, newCredit, people, animal, animals, hats, about, created);
+        id,
+        style,
+        newTitle,
+        newTagline,
+        newCredit,
+        people,
+        animal,
+        animals,
+        hats,
+        age,
+        about,
+        created);
   }
 
   /** The kind of animal the photo showed; empty for none, also for a poster kept before animals. */

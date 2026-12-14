@@ -27,16 +27,22 @@ public class ArtClient {
             .build();
   }
 
+  /** The longer side of a picture, in pixels. */
+  public int longSide() {
+    return Math.max(props.width(), props.height());
+  }
+
   /**
    * Paints the people of a photo as the prompt says.
    *
    * @param prompt what to paint
    * @param photo the photo's file bytes
+   * @param wide whether the picture lies on its side: the settings' width and height swapped
    * @return the PNG file's bytes
    * @throws IOException if the router refused, failed, took too long or answered no picture
    * @throws InterruptedException if interrupted while waiting
    */
-  public byte[] paint(final String prompt, final byte[] photo)
+  public byte[] paint(final String prompt, final byte[] photo, final boolean wide)
       throws IOException, InterruptedException {
     final String body =
         mapper.writeValueAsString(
@@ -44,8 +50,8 @@ public class ArtClient {
                 .createObjectNode()
                 .put("kind", "poster")
                 .put("prompt", prompt)
-                .put("width", props.width())
-                .put("height", props.height())
+                .put("width", wide ? props.height() : props.width())
+                .put("height", wide ? props.width() : props.height())
                 .put("image", Base64.getEncoder().encodeToString(photo)));
     final HttpResponse<byte[]> res =
         http.send(

@@ -58,15 +58,30 @@ class LetteringTest {
 
   @Test
   void theSheetIsThePicturesSizeShadedAtHeadAndFoot() throws IOException {
+    // Each of the words alone brings the shading.
+    for (final Poster worded :
+        List.of(
+            Pictures.poster("t", "", ""),
+            Pictures.poster("", "t", ""),
+            Pictures.poster("", "", "t"))) {
+      final BufferedImage sheet = Pictures.read(Lettering.letter(ART, style("action"), worded));
+      assertThat(sheet.getWidth()).isEqualTo(W);
+      assertThat(sheet.getHeight()).isEqualTo(H);
+      // Grey in the middle, darker towards both edges.
+      assertThat(sheet.getRGB(W / 2, H / 2) & 0xFF).isEqualTo(0x80);
+      assertThat(sheet.getRGB(2, 2) & 0xFF).isLessThan(0x50);
+      assertThat(sheet.getRGB(2, H - 3) & 0xFF).isLessThan(0x50);
+    }
+  }
+
+  @Test
+  void aPictureWithoutWordsIsLeftAsItIs() throws IOException {
     final BufferedImage sheet =
         Pictures.read(Lettering.letter(ART, style("action"), Pictures.poster("", "", "")));
     assertThat(sheet.getWidth()).isEqualTo(W);
-    assertThat(sheet.getHeight()).isEqualTo(H);
-    // Grey in the middle, darker towards both edges, nothing lettered.
     assertThat(sheet.getRGB(W / 2, H / 2) & 0xFF).isEqualTo(0x80);
-    assertThat(sheet.getRGB(W / 2, 2) & 0xFF).isLessThan(0x50);
-    assertThat(sheet.getRGB(W / 2, H - 3) & 0xFF).isLessThan(0x50);
-    assertThat(near(sheet, 0xFFFFFF, 0, 1)).isZero();
+    assertThat(sheet.getRGB(2, 2) & 0xFF).isEqualTo(0x80);
+    assertThat(sheet.getRGB(2, H - 3) & 0xFF).isEqualTo(0x80);
   }
 
   @Test
