@@ -1,0 +1,301 @@
+// Poster Maker's page: the form (a photo, a kind of poster, the words), the wait while the
+// picture is painted, the finished poster with its words to change, and the wall of posters made.
+
+const PANELS = ['form', 'working', 'poster']
+const PENDING_KEY = 'postermaker.pending'
+export const POLL_MS = 3000
+
+const el = id => document.getElementById(id)
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+/**
+ * A path of this app, from the folder its page is served in: "/api/posters" at the top of a
+ * site, "/poster/api/posters" behind a reverse proxy that serves the app under "/poster/".
+ */
+export function api(path, base = document.baseURI) {
+  const url = new URL(path, base)
+  return url.pathname + url.search
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** "1:05" for 65 seconds. */
+export function clock(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+let style = null
+let people = null
+let current = null
+let run = 0
+let ticker = null
+
+function panel(name) {
+  for (const p of PANELS) el(`panel-${p}`).classList.toggle('hidden', p !== name)
+  // An error belongs to the page it came up on.
+  el('error-box').classList.add('hidden')
+  window.scrollTo(0, 0)
+}
+
+function showError(message) {
+  el('error-box').textContent = `⚠ ${message}`
+  el('error-box').classList.remove('hidden')
+  window.scrollTo(0, 0)
+}
+
+function remember(id) {
+  try {
+    if (id) localStorage.setItem(PENDING_KEY, id)
+    else localStorage.removeItem(PENDING_KEY)
+  } catch { /* a browser that keeps nothing just doesn't pick the wait up again */ }
+}
+
+function pending() {
+  try { return localStorage.getItem(PENDING_KEY) } catch { return null }
+}
+
+/** The body of a reply as JSON; an empty object when it has none. */
+async function body(res) {
+  try { return await res.json() || {} } catch { return {} }
+}
+
+// ── The form ─────────────────────────────────────────────────────────────────
+
+function ready() {
+  const file = el('photo').files?.[0]
+  el('btn-make').disabled = !(file && style && people && el('title').value.trim())
+}
+
+function preview() {
+  const file = el('photo').files?.[0]
+  const img = el('photo-preview')
+  if (img.dataset.url) URL.revokeObjectURL(img.dataset.url)
+  delete img.dataset.url
+  img.classList.toggle('hidden', !file)
+  if (file) {
+    img.dataset.url = URL.createObjectURL(file)
+    img.src = img.dataset.url
+  } else {
+    img.removeAttribute('src')
+  }
+  ready()
+}
+
+function choose(id) {
+  style = id
+  for (const b of el('styles').children) b.classList.toggle('selected', b.dataset.id === id)
+  ready()
+}
+
+function count(n) {
+  people = n
+  for (const b of el('people').children) b.classList.toggle('selected', b.dataset.people === n)
+  ready()
+}
+
+function home() {
+  run++
+  rest()
+  current = null
+  panel('form')
+  loadWall()
+}
+
+async function make(e) {
+  e.preventDefault()
+  const form = new FormData()
+  form.append('photo', el('photo').files[0])
+  form.append('style', style)
+  form.append('people', people)
+  for (const field of ['title', 'tagline', 'credit', 'about']) form.append(field, el(field).value.trim())
+  el('btn-make').disabled = true
+  try {
+    const res = await fetch(api('api/posters'), { method: 'POST', body: form })
+    const made = await body(res)
+    if (!res.ok) throw new Error(made.error || 'The poster couldn’t be started. Please try again.')
+    remember(made.id)
+    await wait(made.id)
+  } catch (err) {
+    ready()
+    showError(err instanceof TypeError ? 'The Poster Maker isn’t answering. Please try again in a minute.' : err.message)
+  }
+}
+
+// ── The wait ─────────────────────────────────────────────────────────────────
+
+function working(job) {
+  const ahead = job.ahead || 0
+  el('working-title').textContent = job.stage === 'WAITING' && ahead > 0
+    ? `Waiting for the painter… ${ahead} ahead of you`
+    : 'Painting your poster…'
+  el('working-sub').textContent = 'About a minute, sometimes a few. You can leave this page open.'
+  if (ticker === null) {
+    const began = Date.now()
+    el('elapsed').textContent = clock(0)
+    ticker = setInterval(() => {
+      el('elapsed').textContent = clock(Math.round((Date.now() - began) / 1000))
+    }, 1000)
+    panel('working')
+  }
+}
+
+function rest() {
+  clearInterval(ticker)
+  ticker = null
+}
+
+/** Follows a poster until it is done or has failed. */
+async function wait(id) {
+  const mine = ++run
+  working({ stage: 'WAITING' })
+  let misses = 0
+  while (mine === run) {
+    let job = null
+    try {
+      const res = await fetch(api(`api/posters/${id}`))
+      if (res.status === 404) job = { stage: 'FAILED', error: 'That poster is gone. Please make it again.' }
+      else if (res.ok) job = await res.json()
+    } catch { /* counted below */ }
+    if (mine !== run) return
+    if (!job) {
+      // The service may be restarting: a few misses in a row are waited out.
+      if (++misses >= 5) job = { stage: 'FAILED', error: 'The Poster Maker isn’t answering. Please try again in a minute.' }
+    } else {
+      misses = 0
+    }
+    if (job?.stage === 'DONE') {
+      remember(null)
+      rest()
+      return show(job)
+    }
+    if (job?.stage === 'FAILED') {
+      remember(null)
+      rest()
+      panel('form')
+      ready()
+      return showError(job.error)
+    }
+    if (job) working(job)
+    await sleep(POLL_MS)
+  }
+}
+
+// ── A poster ─────────────────────────────────────────────────────────────────
+
+function show(poster) {
+  current = poster
+  const src = `${api(`api/posters/${poster.id}/image`)}?v=${Date.now()}`
+  el('poster-image').src = src
+  el('poster-image').alt = `Poster: ${poster.title}`
+  el('poster-download').href = src
+  el('poster-download').download = `${poster.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'poster'}.png`
+  el('words-title').value = poster.title
+  el('words-tagline').value = poster.tagline
+  el('words-credit').value = poster.credit
+  el('btn-words').disabled = false
+  el('btn-words').textContent = 'Change the words'
+  panel('poster')
+}
+
+async function reword(e) {
+  e.preventDefault()
+  const words = {
+    title: el('words-title').value.trim(),
+    tagline: el('words-tagline').value.trim(),
+    credit: el('words-credit').value.trim(),
+  }
+  if (!words.title) return showError('Please give the poster a title.')
+  el('btn-words').disabled = true
+  el('btn-words').textContent = 'Lettering…'
+  try {
+    const res = await fetch(api(`api/posters/${current.id}/words`), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(words),
+    })
+    const changed = await body(res)
+    if (!res.ok) throw new Error(changed.error || 'The words couldn’t be changed. Please try again.')
+    show({ ...current, ...changed })
+  } catch (err) {
+    el('btn-words').disabled = false
+    el('btn-words').textContent = 'Change the words'
+    showError(err instanceof TypeError ? 'The Poster Maker isn’t answering. Please try again in a minute.' : err.message)
+  }
+}
+
+async function remove() {
+  if (!window.confirm(`Delete “${current.title}”? This can’t be undone.`)) return
+  try {
+    const res = await fetch(api(`api/posters/${current.id}`), { method: 'DELETE' })
+    if (!res.ok && res.status !== 404) throw new Error()
+    home()
+  } catch {
+    showError('The poster couldn’t be deleted. Please try again.')
+  }
+}
+
+// ── The wall ─────────────────────────────────────────────────────────────────
+
+let posters = []
+
+async function loadWall() {
+  try {
+    const res = await fetch(api('api/posters'))
+    if (!res.ok) throw new Error()
+    posters = await res.json()
+  } catch {
+    posters = []
+  }
+  el('wall-box').classList.toggle('hidden', posters.length === 0)
+  el('wall').innerHTML = posters.map(p => `
+    <button type="button" class="wall-poster" data-id="${escHtml(p.id)}">
+      <img loading="lazy" alt="" src="${escHtml(api(`api/posters/${p.id}/image`))}?v=${encodeURIComponent(p.title + p.tagline + p.credit)}" />
+      <span>${escHtml(p.title)}</span>
+    </button>`).join('')
+}
+
+// ── Start ────────────────────────────────────────────────────────────────────
+
+export async function start() {
+  el('photo').addEventListener('change', preview)
+  el('title').addEventListener('input', ready)
+  el('poster-form').addEventListener('submit', make)
+  el('words-form').addEventListener('submit', reword)
+  el('btn-again').addEventListener('click', home)
+  el('btn-delete').addEventListener('click', remove)
+  el('styles').addEventListener('click', e => {
+    const b = e.target.closest('.choice')
+    if (b) choose(b.dataset.id)
+  })
+  el('people').addEventListener('click', e => {
+    const b = e.target.closest('.choice')
+    if (b) count(b.dataset.people)
+  })
+  el('wall').addEventListener('click', e => {
+    const b = e.target.closest('.wall-poster')
+    const poster = b && posters.find(p => p.id === b.dataset.id)
+    if (poster) show(poster)
+  })
+  ready()
+  try {
+    const res = await fetch(api('api/choices'))
+    if (!res.ok) throw new Error()
+    const choices = await res.json()
+    el('styles').innerHTML = choices.styles.map(s => `
+      <button type="button" class="choice" data-id="${escHtml(s.id)}"><span class="choice-emoji">${escHtml(s.emoji)}</span>${escHtml(s.label)}</button>`).join('')
+    for (const field of ['title', 'tagline', 'credit', 'about']) {
+      el(field).maxLength = choices.limits[field]
+      if (el(`words-${field}`)) el(`words-${field}`).maxLength = choices.limits[field]
+    }
+  } catch {
+    showError('The Poster Maker isn’t answering. Please reload the page in a minute.')
+    return
+  }
+  await loadWall()
+  const waiting = pending()
+  if (waiting) await wait(waiting)
+}

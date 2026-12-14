@@ -1,0 +1,251 @@
+package com.lantz.postermaker;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.time.Clock;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import javax.imageio.stream.ImageInputStream;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/** The page's API: the styles on offer, making a poster, the posters made. */
+@RestController
+@RequestMapping("/api")
+public class PosterController {
+
+  static final int TITLE_MAX = 60;
+  static final int TAGLINE_MAX = 120;
+  static final int CREDIT_MAX = 80;
+  static final int ABOUT_MAX = 400;
+
+  private final PosterJobs jobs;
+  private final PosterStore store;
+  private final PosterMakerProperties props;
+  private final Clock clock;
+
+  @Autowired
+  public PosterController(
+      final PosterJobs jobs, final PosterStore store, final PosterMakerProperties props) {
+    this(jobs, store, props, Clock.systemUTC());
+  }
+
+  PosterController(
+      final PosterJobs jobs,
+      final PosterStore store,
+      final PosterMakerProperties props,
+      final Clock clock) {
+    this.jobs = jobs;
+    this.store = store;
+    this.props = props;
+    this.clock = clock;
+  }
+
+  /**
+   * The words of a poster, as sent to change them.
+   *
+   * @param title the big words
+   * @param tagline the line with them; may be missing
+   * @param credit the small line at the foot; may be missing
+   */
+  public record Words(@Nullable String title, @Nullable String tagline, @Nullable String credit) {}
+
+  /** What the page offers: the kinds of poster and the limits of its fields. */
+  @GetMapping("/choices")
+  public Map<String, Object> choices() {
+    final Map<String, Object> view = new LinkedHashMap<>();
+    view.put(
+        "styles",
+        Catalog.styles().stream()
+            .map(s -> Map.of("id", s.id(), "label", s.label(), "emoji", s.emoji()))
+            .toList());
+    view.put(
+        "limits",
+        Map.of(
+            "title", TITLE_MAX,
+            "tagline", TAGLINE_MAX,
+            "credit", CREDIT_MAX,
+            "about", ABOUT_MAX,
+            "photoBytes", props.maxPhotoBytes()));
+    return view;
+  }
+
+  /**
+   * Starts a poster.
+   *
+   * @param photo a photo of whoever the poster shows (JPEG, PNG, or anything else Java reads)
+   * @param style the kind of poster
+   * @param people how many people the photo shows, 1 to 5 (5 for more)
+   * @param title the big words
+   * @param tagline the line with them (optional)
+   * @param credit the small line at the foot (optional)
+   * @param about what the picture should bring out (optional)
+   * @return 202 with the poster's id, or 400 with a sentence saying what is wrong
+   */
+  @PostMapping("/posters")
+  public ResponseEntity<Map<String, String>> make(
+      @RequestParam(required = false) final @Nullable MultipartFile photo,
+      @RequestParam(required = false) final @Nullable String style,
+      @RequestParam(required = false) final @Nullable Integer people,
+      @RequestParam(required = false) final @Nullable String title,
+      @RequestParam(required = false) final @Nullable String tagline,
+      @RequestParam(required = false) final @Nullable String credit,
+      @RequestParam(required = false) final @Nullable String about)
+      throws IOException {
+    final Optional<Style> chosen = Catalog.style(clean(style, TITLE_MAX));
+    if (chosen.isEmpty()) return problem("Please choose a kind of poster.");
+    if (people == null || people < 1 || people > Catalog.MAX_PEOPLE) {
+      return problem("Please say how many people are in the photo.");
+    }
+    final String heading = clean(title, TITLE_MAX);
+    if (heading.isEmpty()) return problem("Please give the poster a title.");
+    if (photo == null || photo.isEmpty()) return problem("Please choose a photo.");
+    if (photo.getSize() > props.maxPhotoBytes()) {
+      return problem(
+          "That photo is too large. Please use one under "
+              + props.maxPhotoBytes() / (1024 * 1024)
+              + " MB.");
+    }
+    final byte[] bytes = photo.getBytes();
+    if (!picture(bytes)) {
+      return problem("That file isn't a photo this can read. Please use a JPEG or PNG.");
+    }
+    if (store.all().size() >= props.maxPosters()) {
+      return problem("The poster wall is full. Please delete a poster to make room.");
+    }
+    if (jobs.waiting() >= props.maxWaiting()) {
+      return problem("Too many posters are waiting to be painted. Please try again in a while.");
+    }
+    final Poster poster =
+        new Poster(
+            UUID.randomUUID().toString(),
+            chosen.get().id(),
+            heading,
+            clean(tagline, TAGLINE_MAX),
+            clean(credit, CREDIT_MAX),
+            people,
+            clean(about, ABOUT_MAX),
+            clock.instant());
+    jobs.submit(poster, chosen.get(), bytes);
+    return ResponseEntity.accepted().body(Map.of("id", poster.id()));
+  }
+
+  /**
+   * Where a poster is: waiting (with how many are ahead), painting, done (with its words), failed.
+   */
+  @GetMapping("/posters/{id}")
+  public ResponseEntity<Map<String, Object>> poster(@PathVariable final String id) {
+    final Optional<PosterJobs.Job> job = jobs.get(id);
+    final Map<String, Object> view = new LinkedHashMap<>();
+    view.put("id", id);
+    if (job.isPresent()) {
+      view.put("stage", job.get().stage());
+      if (job.get().error() != null) view.put("error", job.get().error());
+      if (job.get().stage() == PosterJobs.Stage.WAITING) view.put("ahead", jobs.ahead(id));
+      return ResponseEntity.ok(view);
+    }
+    final Optional<Poster> kept = store.find(id);
+    if (kept.isEmpty()) return ResponseEntity.notFound().build();
+    view.put("stage", PosterJobs.Stage.DONE);
+    view.putAll(words(kept.get()));
+    return ResponseEntity.ok(view);
+  }
+
+  /** The posters made so far, newest first. */
+  @GetMapping("/posters")
+  public List<Map<String, Object>> posters() {
+    return store.all().stream().map(PosterController::words).toList();
+  }
+
+  /** A finished poster's PNG. */
+  @GetMapping("/posters/{id}/image")
+  public ResponseEntity<byte[]> image(@PathVariable final String id) {
+    return store
+        .sheet(id)
+        .map(
+            png ->
+                ResponseEntity.ok()
+                    .contentType(MediaType.IMAGE_PNG)
+                    // The words can change, and with them the picture.
+                    .cacheControl(CacheControl.noCache())
+                    .body(png))
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
+  /** Changes a finished poster's words and letters them again on the same picture. */
+  @PutMapping("/posters/{id}/words")
+  public ResponseEntity<Map<String, Object>> reword(
+      @PathVariable final String id, @RequestBody final Words words) throws IOException {
+    final Optional<Poster> kept = store.find(id);
+    final Optional<byte[]> art = store.art(id);
+    final Optional<Style> style = kept.flatMap(p -> Catalog.style(p.style()));
+    if (kept.isEmpty() || art.isEmpty() || style.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+    final String heading = clean(words.title(), TITLE_MAX);
+    if (heading.isEmpty()) {
+      return ResponseEntity.badRequest().body(Map.of("error", "Please give the poster a title."));
+    }
+    final Poster changed =
+        kept.get()
+            .worded(
+                heading, clean(words.tagline(), TAGLINE_MAX), clean(words.credit(), CREDIT_MAX));
+    store.save(changed, art.get(), Lettering.letter(art.get(), style.get(), changed));
+    return ResponseEntity.ok(words(changed));
+  }
+
+  /** Removes a poster. */
+  @DeleteMapping("/posters/{id}")
+  public ResponseEntity<Void> delete(@PathVariable final String id) throws IOException {
+    return store.delete(id)
+        ? ResponseEntity.noContent().build()
+        : ResponseEntity.notFound().build();
+  }
+
+  private static Map<String, Object> words(final Poster poster) {
+    final Map<String, Object> view = new LinkedHashMap<>();
+    view.put("id", poster.id());
+    view.put("style", poster.style());
+    view.put("title", poster.title());
+    view.put("tagline", poster.tagline());
+    view.put("credit", poster.credit());
+    view.put("created", poster.created().toString());
+    return view;
+  }
+
+  /** Whether Java can read the bytes as a picture; nothing is decoded. */
+  private static boolean picture(final byte[] bytes) throws IOException {
+    try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+      return ImageIO.getImageReaders(in).hasNext();
+    }
+  }
+
+  private static ResponseEntity<Map<String, String>> problem(final String sentence) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", sentence));
+  }
+
+  /** Text without control characters, trimmed, cut to {@code max}. */
+  private static String clean(final @Nullable String value, final int max) {
+    if (value == null) return "";
+    final String text = value.replaceAll("\\p{Cntrl}", " ").strip();
+    return text.substring(0, Math.min(text.length(), max)).strip();
+  }
+}

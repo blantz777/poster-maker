@@ -1,0 +1,94 @@
+package com.lantz.postermaker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class PosterStoreTest {
+
+  private static final String OTHER = "1f8fad5b-d9cb-469f-a165-70867728950e";
+
+  @TempDir Path dir;
+
+  private PosterStore store() {
+    return new PosterStore(dir.resolve("posters"));
+  }
+
+  @Test
+  void keepsAPosterWithBothPictures() throws IOException {
+    final Poster poster = Pictures.poster("Title", "Tagline", "Credit");
+    store().save(poster, new byte[] {1}, new byte[] {2, 3});
+    assertThat(store().find(Pictures.ID)).contains(poster);
+    assertThat(store().art(Pictures.ID)).hasValue(new byte[] {1});
+    assertThat(store().sheet(Pictures.ID)).hasValue(new byte[] {2, 3});
+    // Saved again with other words, it is replaced.
+    final Poster worded = poster.worded("New", "", "");
+    store().save(worded, new byte[] {1}, new byte[] {9});
+    assertThat(store().find(Pictures.ID)).contains(worded);
+    assertThat(worded.about()).isEqualTo(poster.about());
+    assertThat(worded.people()).isEqualTo(1);
+    assertThat(worded.created()).isEqualTo(poster.created());
+    assertThat(worded.style()).isEqualTo("action");
+    assertThat(store().sheet(Pictures.ID)).hasValue(new byte[] {9});
+  }
+
+  @Test
+  void theSettingsNameTheFolder() throws IOException {
+    final PosterStore fromProps =
+        new PosterStore(Pictures.props("http://x", dir.resolve("p").toString()));
+    fromProps.save(Pictures.poster("T", "", ""), new byte[] {1}, new byte[] {2});
+    assertThat(dir.resolve("p").resolve(Pictures.ID).resolve("poster.json")).exists();
+  }
+
+  @Test
+  void nothingIsFoundForAnUnknownOrOddId() throws IOException {
+    assertThat(store().all()).isEmpty();
+    assertThat(store().find(Pictures.ID)).isEmpty();
+    assertThat(store().find("../" + Pictures.ID)).isEmpty();
+    assertThat(store().art(Pictures.ID)).isEmpty();
+    assertThat(store().sheet("nope")).isEmpty();
+    assertThat(store().delete(Pictures.ID)).isFalse();
+  }
+
+  @Test
+  void listsNewestFirstAndSkipsWhatItCantRead() throws IOException {
+    final Poster older = Pictures.poster("Older", "", "");
+    final Poster newer =
+        new Poster(OTHER, "western", "Newer", "", "", 2, "", Pictures.NOW.plusSeconds(60));
+    store().save(older, new byte[] {1}, new byte[] {2});
+    store().save(newer, new byte[] {1}, new byte[] {2});
+    Files.createDirectories(dir.resolve("posters").resolve("empty"));
+    final Path broken = dir.resolve("posters").resolve("2f8fad5b-d9cb-469f-a165-70867728950e");
+    Files.createDirectories(broken);
+    Files.writeString(broken.resolve("poster.json"), "{not json");
+    assertThat(store().all()).containsExactly(newer, older);
+    assertThat(store().find(broken.getFileName().toString())).isEmpty();
+  }
+
+  @Test
+  void aMissingPictureIsNoPicture() throws IOException {
+    store().save(Pictures.poster("T", "", ""), new byte[] {1}, new byte[] {2});
+    Files.delete(dir.resolve("posters").resolve(Pictures.ID).resolve("art.png"));
+    assertThat(store().art(Pictures.ID)).isEmpty();
+    assertThat(store().sheet(Pictures.ID)).isPresent();
+  }
+
+  @Test
+  void aFolderThatIsAFileListsNothing() throws IOException {
+    Files.writeString(dir.resolve("posters"), "a file");
+    assertThat(store().all()).isEmpty();
+  }
+
+  @Test
+  void deletesAPosterAndItsFolder() throws IOException {
+    store().save(Pictures.poster("T", "", ""), new byte[] {1}, new byte[] {2});
+    assertThat(store().delete(Pictures.ID)).isTrue();
+    assertThat(dir.resolve("posters").resolve(Pictures.ID)).doesNotExist();
+    assertThat(store().all()).isEmpty();
+    assertThat(store().delete(Pictures.ID)).isFalse();
+  }
+}

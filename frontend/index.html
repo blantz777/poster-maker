@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Poster Maker</title>
+  <!-- Spock's typefaces -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">🎬</div>
+  <div>
+    <div class="header-title">Poster Maker</div>
+    <div class="header-sub">A poster from a photo and a few words</div>
+  </div>
+</div>
+
+<div class="body">
+  <div id="error-box" class="error-box hidden"></div>
+
+  <!-- ── Making a poster ── -->
+  <div id="panel-form">
+    <form id="poster-form" autocomplete="off">
+      <h1 class="question">Put someone on a poster</h1>
+      <p class="lead">
+        Choose a photo of one person or a few, pick a kind of poster and give it a title.
+        The people are painted into the scene, and your words are lettered on it exactly as you
+        type them. The photo is used once to paint the picture and is not kept.
+      </p>
+
+      <label class="field-label" for="photo">A photo, with the faces clear</label>
+      <input type="file" id="photo" accept="image/jpeg,image/png" />
+      <img id="photo-preview" class="photo-preview hidden" alt="The photo you chose" />
+
+      <div class="field-label">How many people are in the photo?</div>
+      <div class="choices people" id="people">
+        <button type="button" class="choice" data-people="1">1</button>
+        <button type="button" class="choice" data-people="2">2</button>
+        <button type="button" class="choice" data-people="3">3</button>
+        <button type="button" class="choice" data-people="4">4</button>
+        <button type="button" class="choice" data-people="5">5 or more</button>
+      </div>
+      <div class="hint">Saying how many keeps the painter from adding or leaving out anyone.</div>
+
+      <div class="field-label">What kind of poster?</div>
+      <div class="choices" id="styles"></div>
+
+      <label class="field-label" for="title">The title</label>
+      <input type="text" id="title" placeholder="e.g. The Last Gardener" />
+
+      <label class="field-label" for="tagline">A tagline (optional)</label>
+      <input type="text" id="tagline" placeholder="e.g. She always finishes the job." />
+
+      <label class="field-label" for="credit">Small print at the bottom (optional)</label>
+      <input type="text" id="credit" placeholder="e.g. A film by the grandchildren · Coming this spring" />
+
+      <label class="field-label" for="about">Anything the picture should show? (optional)</label>
+      <textarea id="about" placeholder="e.g. She holds a watering can like a secret weapon"></textarea>
+
+      <div class="btn-row">
+        <button type="submit" class="btn" id="btn-make">Make the poster</button>
+      </div>
+    </form>
+
+    <div id="wall-box" class="hidden">
+      <div class="wall-title">Posters made here</div>
+      <div class="wall" id="wall"></div>
+    </div>
+  </div>
+
+  <!-- ── While it is painted ── -->
+  <div id="panel-working" class="hidden">
+    <div class="spinner">
+      <div class="spinner-icon">🎨</div>
+      <div id="working-title"></div>
+      <div class="spinner-sub" id="working-sub"></div>
+      <div class="elapsed" id="elapsed"></div>
+    </div>
+  </div>
+
+  <!-- ── A poster ── -->
+  <div id="panel-poster" class="hidden">
+    <div class="card">
+      <img id="poster-image" class="poster" alt="" />
+    </div>
+    <div class="action-row">
+      <a class="btn" id="poster-download" download>Download</a>
+      <button type="button" class="btn-outline" id="btn-again">Make another</button>
+      <button type="button" class="btn-outline btn-danger" id="btn-delete">Delete</button>
+    </div>
+    <form id="words-form" class="card" autocomplete="off">
+      <div class="song-title">Change the words</div>
+      <div class="hint">The picture stays as it is; only the lettering is done again.</div>
+      <label class="field-label" for="words-title">The title</label>
+      <input type="text" id="words-title" />
+      <label class="field-label" for="words-tagline">A tagline (optional)</label>
+      <input type="text" id="words-tagline" />
+      <label class="field-label" for="words-credit">Small print at the bottom (optional)</label>
+      <input type="text" id="words-credit" />
+      <div class="btn-row">
+        <button type="submit" class="btn" id="btn-words">Change the words</button>
+      </div>
+    </form>
+  </div>
+
+</div><!-- /.body -->
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

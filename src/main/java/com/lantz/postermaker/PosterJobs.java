@@ -1,0 +1,112 @@
+package com.lantz.postermaker;
+
+import jakarta.annotation.PreDestroy;
+import java.io.IOException;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * Paints posters one at a time, in the order asked for: the picture from the router, then the words
+ * on it, then into the store. A poster's photo lives only in its waiting job.
+ */
+@Service
+public class PosterJobs {
+
+  /** Where a poster is on its way. */
+  public enum Stage {
+    WAITING,
+    PAINTING,
+    DONE,
+    FAILED
+  }
+
+  /**
+   * A poster being made.
+   *
+   * @param stage where it is
+   * @param error a sentence for the maker when it failed
+   */
+  public record Job(Stage stage, @Nullable String error) {}
+
+  static final String FAILED =
+      "The poster couldn't be painted this time. Please try again in a few minutes.";
+
+  private static final Logger log = LoggerFactory.getLogger(PosterJobs.class);
+
+  private final ArtClient art;
+  private final PosterStore store;
+  private final ExecutorService worker;
+  private final Map<String, Job> jobs = new ConcurrentHashMap<>();
+
+  @Autowired
+  public PosterJobs(final ArtClient art, final PosterStore store) {
+    this(art, store, Executors.newSingleThreadExecutor(r -> new Thread(r, "poster-painter")));
+  }
+
+  PosterJobs(final ArtClient art, final PosterStore store, final ExecutorService worker) {
+    this.art = art;
+    this.store = store;
+    this.worker = worker;
+  }
+
+  /** Puts a poster in line to be painted from its photo. */
+  public void submit(final Poster poster, final Style style, final byte[] photo) {
+    jobs.put(poster.id(), new Job(Stage.WAITING, null));
+    worker.execute(() -> make(poster, style, photo));
+  }
+
+  /** A poster's job, while the app remembers it: waiting, painting, or failed. */
+  public Optional<Job> get(final String id) {
+    return Optional.ofNullable(jobs.get(id));
+  }
+
+  /** How many posters wait or are being painted. */
+  public long waiting() {
+    return jobs.values().stream().filter(j -> j.stage() != Stage.FAILED).count();
+  }
+
+  /** How many posters are in line ahead of one that waits. */
+  public long ahead(final String id) {
+    return get(id).filter(j -> j.stage() == Stage.WAITING).isPresent() ? waiting() - 1 : 0;
+  }
+
+  private void make(final Poster poster, final Style style, final byte[] photo) {
+    jobs.put(poster.id(), new Job(Stage.PAINTING, null));
+    final long start = System.nanoTime();
+    try {
+      final byte[] painted =
+          art.paint(Catalog.prompt(style, poster.people(), poster.about()), photo);
+      store.save(poster, painted, Lettering.letter(painted, style, poster));
+      jobs.remove(poster.id());
+      log.info(
+          "Poster {} ({}) made in {} s",
+          poster.id(),
+          style.id(),
+          (System.nanoTime() - start) / 1_000_000_000L);
+    } catch (IOException | RuntimeException e) {
+      // Whatever went wrong, the maker is told and the line moves on.
+      fail(poster, e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      fail(poster, e);
+    }
+  }
+
+  private void fail(final Poster poster, final Exception e) {
+    log.warn("Poster {} failed -- {}", poster.id(), e.toString());
+    jobs.put(poster.id(), new Job(Stage.FAILED, FAILED));
+  }
+
+  @PreDestroy
+  void stop() {
+    worker.shutdownNow();
+  }
+}
