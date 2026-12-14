@@ -113,7 +113,7 @@ public class PosterJobs {
                   photo,
                   kind.wide())
               : Effects.apply(kind.id(), photo, art.longSide(), poster.id().hashCode());
-      store.save(poster, painted, Lettering.letter(painted, style, poster));
+      store.save(poster, painted, Sheet.of(painted, style, poster));
       jobs.remove(poster.id());
       log.info(
           "Poster {} ({}) made in {} s",

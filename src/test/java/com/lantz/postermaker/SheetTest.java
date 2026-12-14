@@ -1,0 +1,48 @@
+package com.lantz.postermaker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class SheetTest {
+
+  private static final int W = 200;
+  private static final int H = 300;
+  private static final byte[] ART = Pictures.png(W, H);
+  private static final Style STYLE = Catalog.style("action").orElseThrow();
+
+  @Test
+  void aPictureWithoutWordsIsLeftAsItIs() throws IOException {
+    final BufferedImage sheet = Pictures.read(Sheet.of(ART, STYLE, Pictures.poster("", "", "")));
+    assertThat(sheet.getWidth()).isEqualTo(W);
+    assertThat(sheet.getHeight()).isEqualTo(H);
+    final int middle = sheet.getRGB(W / 2, H / 2);
+    assertThat(sheet.getRGB(2, 2)).isEqualTo(middle);
+    assertThat(sheet.getRGB(2, H - 3)).isEqualTo(middle);
+  }
+
+  @Test
+  void anyOfTheWordsBringsTheLettering() throws IOException {
+    for (final Poster worded :
+        List.of(
+            Pictures.poster("t", "", ""),
+            Pictures.poster("", "t", ""),
+            Pictures.poster("", "", "t"))) {
+      assertThat(Sheet.of(ART, STYLE, worded)).isEqualTo(Lettering.letter(ART, STYLE, worded));
+      // Shaded towards the head for the words.
+      final BufferedImage sheet = Pictures.read(Sheet.of(ART, STYLE, worded));
+      assertThat(sheet.getRGB(2, 2) & 0xFF).isLessThan(sheet.getRGB(W / 2, H / 2) & 0xFF);
+    }
+  }
+
+  @Test
+  void aFileThatIsNoPictureIsRefused() {
+    assertThatThrownBy(() -> Sheet.of(new byte[] {1, 2, 3}, STYLE, Pictures.poster("", "", "")))
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("can't be read");
+  }
+}

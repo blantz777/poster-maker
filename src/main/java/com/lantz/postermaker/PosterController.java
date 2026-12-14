@@ -294,7 +294,7 @@ public class PosterController {
         kept.get()
             .worded(
                 heading, clean(words.tagline(), TAGLINE_MAX), clean(words.credit(), CREDIT_MAX));
-    store.save(changed, art.get(), Lettering.letter(art.get(), style.get(), changed));
+    store.save(changed, art.get(), Sheet.of(art.get(), style.get(), changed));
     return ResponseEntity.ok(view(changed));
   }
 

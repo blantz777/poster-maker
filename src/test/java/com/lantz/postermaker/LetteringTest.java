@@ -75,16 +75,6 @@ class LetteringTest {
   }
 
   @Test
-  void aPictureWithoutWordsIsLeftAsItIs() throws IOException {
-    final BufferedImage sheet =
-        Pictures.read(Lettering.letter(ART, style("action"), Pictures.poster("", "", "")));
-    assertThat(sheet.getWidth()).isEqualTo(W);
-    assertThat(sheet.getRGB(W / 2, H / 2) & 0xFF).isEqualTo(0x80);
-    assertThat(sheet.getRGB(2, 2) & 0xFF).isEqualTo(0x80);
-    assertThat(sheet.getRGB(2, H - 3) & 0xFF).isEqualTo(0x80);
-  }
-
-  @Test
   void theTitleGoesAtTheHeadInTheStylesColour() throws IOException {
     final BufferedImage sheet =
         Pictures.read(

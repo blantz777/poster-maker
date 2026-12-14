@@ -71,10 +71,7 @@ public final class Lettering {
           RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
       g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
       g.drawImage(painted, 0, 0, null);
-      // A picture without words is left as it is.
-      if (!(poster.title() + poster.tagline() + poster.credit()).isEmpty()) {
-        shade(g, width, height);
-      }
+      shade(g, width, height);
 
       final String title = style.upper() ? poster.title().toUpperCase(Locale.ROOT) : poster.title();
       final Block titleBlock =
