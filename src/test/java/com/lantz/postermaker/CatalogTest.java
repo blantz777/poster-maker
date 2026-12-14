@@ -25,9 +25,8 @@ class CatalogTest {
                   .doesNotContain("glasses", "bare-headed", "helmet", " hat")
                   .contains("exactly these two people");
               assertThat(Catalog.prompt(s, 2, true, ""))
-                  .contains(
-                      ", and the same hat on anyone who wears one in the photo; nobody else gets a"
-                          + " hat.");
+                  .contains(", and the same hat on anyone who wears one.")
+                  .doesNotContain("nobody else gets");
             });
   }
 
@@ -79,8 +78,8 @@ class CatalogTest {
     assertThat(Catalog.prompt(style, 1, true, ""))
         .startsWith(
             "Keep this person's head exactly as they are in the photo: the same faces, the same"
-                + " expressions and the same hair, and the same hat on anyone who wears one in"
-                + " the photo; nobody else gets a hat. Nothing is added");
+                + " expressions and the same hair, and the same hat on anyone who wears one."
+                + " Nothing is added");
   }
 
   @Test

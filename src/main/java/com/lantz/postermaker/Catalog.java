@@ -10,18 +10,15 @@ public final class Catalog {
   static final String NO_WORDS =
       "The picture has no text, no letters, no title, no captions, no logos and no watermark.";
 
-  /** Where the people sit, so that the lettering has room above and below them. */
-  static final String FRAMING =
-      "They are framed from the waist up with the faces large and the heads in the middle of the"
-          + " picture; open background fills the top quarter.";
+  /** How the people are framed: close, since larger faces keep more of the likeness. */
+  static final String FRAMING = "A close portrait from the chest up, the faces large.";
 
   /** The most people a photo may be said to have; this many means "a group". */
   public static final int MAX_PEOPLE = 5;
 
   private static final List<String> COUNTS = List.of("", "", "two", "three", "four");
 
-  private static final String HATS =
-      ", and the same hat on anyone who wears one in the photo; nobody else gets a hat";
+  private static final String HATS = ", and the same hat on anyone who wears one";
 
   private static final List<Style> STYLES =
       List.of(
@@ -204,7 +201,8 @@ public final class Catalog {
    * @param style the kind of poster
    * @param people how many people the photo shows
    * @param hats whether someone in the photo wears a hat that should stay on. Said only then:
-   *     naming hats where there are none puts one on somebody
+   *     naming hats where there are none puts one on somebody. Said plainly: adding "nobody else
+   *     gets a hat" took the hat off its wearer three times in three
    * @param about what the maker wants brought out; empty for nothing
    */
   public static String prompt(
