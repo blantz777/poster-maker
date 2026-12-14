@@ -28,6 +28,9 @@ public record Kind(
   /** The photo beside three pictures of the same people, older each time. */
   public static final String AGES = "ages";
 
+  /** A watercolour: its words go under it, on the paper, not across it. */
+  public static final String WATERCOLOUR = "watercolour";
+
   /** Whether this is the poster. */
   public boolean poster() {
     return POSTER.equals(id);

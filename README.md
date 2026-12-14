@@ -16,6 +16,7 @@ What it makes (`Catalog.kinds()`):
 | Kind | How |
 |---|---|
 | Poster | painted, in one of ten styles (action thriller, romantic comedy, western, magazine cover, ...); the one kind that needs a title |
+| Watercolour portrait | painted, but redrawn like the animated and travel poster styles instead of kept: asked to keep the heads and change the rest, the painter moved a dog in front of its owner in a trial (2026-12-14); asked to redraw the photo, it kept it as composed, likeness included. It sometimes scribbles a signature in a corner. Its words go under the picture, in a band of the paper's colour lettered in dark ink (`Montage.caption`): shaded across pale paper they looked muddy |
 | Painted portrait, mug shot, old photograph | painted like a poster: the heads kept, the background and clothes changed |
 | Postcard | the same, lying on its side (the settings' width and height swapped) |
 | Another age | painted: the people shown at an age from 5 to 100, everything else as photographed. Older works well; younger is a guess (a trial made a 25-year-old who was someone else) |

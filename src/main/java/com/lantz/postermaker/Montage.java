@@ -50,6 +50,17 @@ public final class Montage {
   /** The room at its foot, for the title. */
   static final int SHEET_FOOT = 200;
 
+  /** How much taller a caption makes a picture: the band under it, as a part of its height. */
+  static final double CAPTION = 0.15;
+
+  /** The side of the corner whose colour a caption's band takes. */
+  static final int CORNER = 16;
+
+  /** A caption's title on light paper, and the smaller line under it. */
+  static final int DARK_INK = 0x2B2622;
+
+  static final int SOFT_INK = 0x5A524B;
+
   private Montage() {}
 
   /**
@@ -159,6 +170,73 @@ public final class Montage {
         new BufferedImage(picture.getWidth(), picture.getHeight(), BufferedImage.TYPE_INT_RGB);
     final Graphics2D g = sheet.createGraphics();
     g.drawImage(picture, 0, 0, null);
+    letter(g, sheet, foot, poster, new Font("Helvetica Neue", Font.BOLD, 1), 0xFFFFFF, INK);
+    return png(sheet);
+  }
+
+  /**
+   * A picture with its words under it instead of on it, as under a painting on paper: a band is
+   * added at the foot in the colour of the picture's top corner (the paper, evened out over its
+   * grain), lettered in dark ink, or in light ink should that corner be dark.
+   *
+   * @param art the picture without words
+   * @param poster the words
+   * @return the PNG file's bytes, taller than the picture by {@link #CAPTION} of its height
+   * @throws IOException if the picture can't be read
+   */
+  public static byte[] caption(final byte[] art, final Poster poster) throws IOException {
+    final BufferedImage picture = read(art);
+    final int band = (int) Math.round(picture.getHeight() * CAPTION);
+    final BufferedImage sheet =
+        new BufferedImage(
+            picture.getWidth(), picture.getHeight() + band, BufferedImage.TYPE_INT_RGB);
+    final int paper = corner(picture);
+    final boolean light =
+        ((paper >> 16 & 0xFF) * 299 + (paper >> 8 & 0xFF) * 587 + (paper & 0xFF) * 114) / 1000
+            >= 128;
+    final Graphics2D g = sheet.createGraphics();
+    g.setColor(new Color(paper));
+    g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());
+    g.drawImage(picture, 0, 0, null);
+    letter(
+        g,
+        sheet,
+        band,
+        poster,
+        new Font("Baskerville", Font.BOLD | Font.ITALIC, 1),
+        light ? DARK_INK : 0xFFFFFF,
+        light ? SOFT_INK : INK);
+    return png(sheet);
+  }
+
+  /** The colour of a picture's top left corner: the mean of up to {@link #CORNER} pixels a side. */
+  static int corner(final BufferedImage picture) {
+    final int w = Math.min(CORNER, picture.getWidth());
+    final int h = Math.min(CORNER, picture.getHeight());
+    int r = 0;
+    int g = 0;
+    int b = 0;
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final int rgb = picture.getRGB(x, y);
+        r += rgb >> 16 & 0xFF;
+        g += rgb >> 8 & 0xFF;
+        b += rgb & 0xFF;
+      }
+    }
+    final int n = w * h;
+    return ((r / n) << 16) | ((g / n) << 8) | (b / n);
+  }
+
+  /** Letters the room at a sheet's foot: the title, and under it the smaller line. */
+  private static void letter(
+      final Graphics2D g,
+      final BufferedImage sheet,
+      final int foot,
+      final Poster poster,
+      final Font font,
+      final int titleColour,
+      final int smallColour) {
     g.setRenderingHint(
         RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
     final String small =
@@ -167,10 +245,16 @@ public final class Montage {
             : poster.tagline() + " · " + poster.credit();
     final int top = sheet.getHeight() - foot;
     final int title = small.isEmpty() ? foot : foot * 5 / 8;
-    line(g, poster.title(), Font.BOLD, 0xFFFFFF, sheet.getWidth(), top, title);
-    line(g, small, Font.PLAIN, INK, sheet.getWidth(), top + title, foot - title);
+    line(g, poster.title(), font, titleColour, sheet.getWidth(), top, title);
+    line(
+        g,
+        small,
+        font.deriveFont(Font.PLAIN),
+        smallColour,
+        sheet.getWidth(),
+        top + title,
+        foot - title);
     g.dispose();
-    return png(sheet);
   }
 
   /**
@@ -180,13 +264,13 @@ public final class Montage {
   private static void line(
       final Graphics2D g,
       final String text,
-      final int style,
+      final Font face,
       final int colour,
       final int width,
       final int top,
       final int room) {
     final float size = room * 0.6f;
-    final Font font = new Font("Helvetica Neue", style, 1).deriveFont(size);
+    final Font font = face.deriveFont(size);
     final double wide = g.getFontMetrics(font).stringWidth(text);
     final double most = width * 0.9;
     g.setFont(wide > most ? font.deriveFont((float) (size * most / wide)) : font);

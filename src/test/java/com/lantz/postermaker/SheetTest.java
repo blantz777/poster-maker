@@ -57,4 +57,16 @@ class SheetTest {
           .isNotEqualTo(Lettering.letter(ART, style, worded));
     }
   }
+
+  @Test
+  void aWatercolourHasItsWordsUnderItAndNoneLeavesItAsItIs() throws IOException {
+    final Style style = Catalog.style("watercolour").orElseThrow();
+    final Poster worded = Pictures.poster("Us", "", "");
+    assertThat(Sheet.of(ART, style, worded))
+        .isEqualTo(Montage.caption(ART, worded))
+        .isNotEqualTo(Lettering.letter(ART, style, worded));
+    assertThat(Pictures.read(Sheet.of(ART, style, worded)).getHeight()).isEqualTo(H + 45);
+    assertThat(Pictures.read(Sheet.of(ART, style, Pictures.poster("", "", ""))).getHeight())
+        .isEqualTo(H);
+  }
 }

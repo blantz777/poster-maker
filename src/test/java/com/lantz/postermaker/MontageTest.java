@@ -302,4 +302,134 @@ class MontageTest {
     assertThatThrownBy(() -> Montage.words(new byte[] {1}, 200, words("Us", "", "")))
         .isInstanceOf(IOException.class);
   }
+
+  /** How many pixels of a part of a sheet are darker than mid grey. */
+  private static int dark(final BufferedImage sheet, final Rectangle part) {
+    int count = 0;
+    for (int y = part.y; y < part.y + part.height; y++) {
+      for (int x = part.x; x < part.x + part.width; x++) {
+        if ((sheet.getRGB(x, y) & 0xFF) < 0x60) count++;
+      }
+    }
+    return count;
+  }
+
+  @Test
+  void aCaptionGoesUnderThePictureOnItsPaperInDarkInk() throws IOException {
+    final int paper = 0xF6F2E8;
+    final BufferedImage art = plain(1000, 600, paper);
+    final Graphics2D g = art.createGraphics();
+    g.setColor(new Color(GREEN));
+    g.fillRect(100, 100, 800, 500);
+    g.dispose();
+    final BufferedImage sheet =
+        Pictures.read(Montage.caption(file(art), words("Sunday", "In the park", "")));
+    // A band of fifteen hundredths of the height is added, in the paper's colour.
+    assertThat(Montage.CAPTION).isEqualTo(0.15);
+    assertThat(sheet.getWidth()).isEqualTo(1000);
+    assertThat(sheet.getHeight()).isEqualTo(690);
+    assertThat(at(sheet, 0, 0)).isEqualTo(paper);
+    assertThat(at(sheet, 100, 100)).isEqualTo(GREEN);
+    assertThat(at(sheet, 899, 599)).isEqualTo(GREEN);
+    assertThat(at(sheet, 5, 600)).isEqualTo(paper);
+    assertThat(at(sheet, 995, 689)).isEqualTo(paper);
+    // The title in dark ink in its upper part, the tagline in softer ink under it.
+    final Rectangle upper = new Rectangle(0, 600, 1000, 56);
+    assertThat(dark(sheet, upper)).isGreaterThan(300);
+    int darkest = 0xFF;
+    int softest = 0xFF;
+    for (int x = 0; x < 1000; x++) {
+      for (int y = 600; y < 656; y++) darkest = Math.min(darkest, sheet.getRGB(x, y) & 0xFF);
+      for (int y = 656; y < 690; y++) softest = Math.min(softest, sheet.getRGB(x, y) & 0xFF);
+    }
+    assertThat(darkest).isBetween(0x22, 0x40);
+    assertThat(softest).isBetween(0x4B, 0x80);
+    assertThat(Montage.DARK_INK).isEqualTo(0x2B2622);
+    assertThat(Montage.SOFT_INK).isEqualTo(0x5A524B);
+    // No light letters, and none on the picture.
+    assertThat(dark(sheet, new Rectangle(0, 0, 1000, 100))).isZero();
+    // The title alone has the whole band.
+    final BufferedImage alone = Pictures.read(Montage.caption(file(art), words("Sunday", "", "")));
+    assertThat(dark(alone, new Rectangle(0, 600, 1000, 90))).isGreaterThan(dark(sheet, upper));
+    // Not Helvetica: the same words set as a strip's are another shape.
+    final BufferedImage strip =
+        Pictures.read(Montage.words(file(plain(1000, 690, paper)), 90, words("Sunday", "", "")));
+    int same = 0;
+    int lit = 0;
+    for (int y = 600; y < 690; y++) {
+      for (int x = 0; x < 1000; x++) {
+        final boolean a = (alone.getRGB(x, y) & 0xFF) < 0x60;
+        final boolean b = (strip.getRGB(x, y) & 0xFF) > 0xFB;
+        if (a || b) lit++;
+        if (a && b) same++;
+      }
+    }
+    assertThat(same).isLessThan(lit / 2);
+  }
+
+  @Test
+  void aCaptionOnDarkPaperIsLetteredLight() throws IOException {
+    for (final int paper : new int[] {0x101010, 0x7F7F7F}) {
+      final BufferedImage sheet =
+          Pictures.read(Montage.caption(file(plain(1000, 600, paper)), words("Us", "Then", "")));
+      assertThat(sheet.getHeight()).isEqualTo(690);
+      assertThat(at(sheet, 5, 685)).isEqualTo(paper);
+      int white = 0;
+      for (int y = 600; y < 690; y++) {
+        for (int x = 0; x < 1000; x++) if (at(sheet, x, y) == 0xFFFFFF) white++;
+      }
+      assertThat(white).as("paper %x", paper).isGreaterThan(100);
+    }
+    // Mid grey and lighter count as light paper: dark ink, no white.
+    for (final int paper : new int[] {0x808080, 0xFF0000 | 0x00FF00, 0x00FF00}) {
+      final BufferedImage sheet =
+          Pictures.read(Montage.caption(file(plain(1000, 600, paper)), words("Us", "", "")));
+      int white = 0;
+      int ink = 0;
+      for (int y = 600; y < 690; y++) {
+        for (int x = 0; x < 1000; x++) {
+          if (at(sheet, x, y) == 0xFFFFFF) white++;
+          if (at(sheet, x, y) == Montage.DARK_INK) ink++;
+        }
+      }
+      assertThat(white).as("paper %x", paper).isZero();
+      assertThat(ink).as("paper %x", paper).isGreaterThan(100);
+    }
+    // Each colour weighs as the eye sees it: pure red and pure blue are dark, green is light.
+    for (final int paper : new int[] {0xFF0000, 0x0000FF, 0xFF00FF}) {
+      final BufferedImage sheet =
+          Pictures.read(Montage.caption(file(plain(1000, 600, paper)), words("Us", "", "")));
+      int white = 0;
+      for (int y = 600; y < 690; y++) {
+        for (int x = 0; x < 1000; x++) if (at(sheet, x, y) == 0xFFFFFF) white++;
+      }
+      assertThat(white).as("paper %x", paper).isGreaterThan(100);
+    }
+    assertThatThrownBy(() -> Montage.caption(new byte[] {1}, words("Us", "", "")))
+        .isInstanceOf(IOException.class);
+  }
+
+  @Test
+  void thePapersColourIsEvenedOutOverTheCorner() throws IOException {
+    // Sixteen pixels a side: a quarter of them darker, and whatever lies outside left out.
+    final BufferedImage grainy = plain(40, 40, 0x000000);
+    final Graphics2D g = grainy.createGraphics();
+    g.setColor(new Color(0xC86428));
+    g.fillRect(0, 0, 16, 16);
+    g.setColor(new Color(0x644800));
+    g.fillRect(8, 8, 8, 8);
+    g.dispose();
+    // Red (200*3 + 100)/4, green (100*3 + 72)/4, blue (40*3 + 0)/4.
+    assertThat(Montage.corner(grainy)).isEqualTo(0xAF5D1E);
+    assertThat(Montage.CORNER).isEqualTo(16);
+    // A picture smaller than the corner is taken whole.
+    final BufferedImage small = plain(2, 1, 0x102030);
+    small.setRGB(1, 0, 0x304050);
+    assertThat(Montage.corner(small)).isEqualTo(0x203040);
+    final BufferedImage tall = plain(1, 2, 0x102030);
+    tall.setRGB(0, 1, 0x304050);
+    assertThat(Montage.corner(tall)).isEqualTo(0x203040);
+    assertThat(at(Pictures.read(Montage.caption(file(grainy), words("Us", "", ""))), 39, 45))
+        .isEqualTo(0xAF5D1E);
+  }
 }

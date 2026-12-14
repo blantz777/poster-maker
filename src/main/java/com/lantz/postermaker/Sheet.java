@@ -8,7 +8,7 @@ import javax.imageio.ImageIO;
 
 /**
  * The finished picture: lettered when it has words (a poster across its picture, a strip or a sheet
- * of ages at its foot), else the picture as it is.
+ * of ages at its foot, a watercolour under it), else the picture as it is.
  */
 public final class Sheet {
 
@@ -28,6 +28,7 @@ public final class Sheet {
         poster.title().isEmpty() && poster.tagline().isEmpty() && poster.credit().isEmpty();
     if (wordless) return plain(art);
     // A strip or a sheet of ages keeps its words off its pictures, in the room at its foot.
+    if (Kind.WATERCOLOUR.equals(style.id())) return Montage.caption(art, poster);
     final int foot = Montage.foot(style.id());
     return foot > 0 ? Montage.words(art, foot, poster) : Lettering.letter(art, style, poster);
   }

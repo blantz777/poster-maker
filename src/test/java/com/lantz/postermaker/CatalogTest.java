@@ -167,6 +167,7 @@ class CatalogTest {
         .containsExactly(
             "poster",
             "portrait",
+            "watercolour",
             "mugshot",
             "postcard",
             "oldphoto",
@@ -305,5 +306,24 @@ class CatalogTest {
                 + " they are, and the background, to");
     assertThat(Catalog.booth(3, "", 0, false, "", "a big laugh"))
         .contains("Change only the people's expressions, to a big laugh, and the background");
+  }
+
+  @Test
+  void aWatercolourRedrawsThePhotoAsItIsComposed() {
+    final Style watercolour = Catalog.style("watercolour").orElseThrow();
+    assertThat(watercolour.drawn()).isTrue();
+    assertThat(watercolour.italic()).isTrue();
+    assertThat(watercolour.font()).isEqualTo("Baskerville");
+    assertThat(Catalog.prompt(watercolour, 1, "dog", 1, false, "", 0))
+        .startsWith(
+            "Redraw the photo as a hand-painted watercolour portrait on textured paper, with wet"
+                + " washes, soft edges and visible brush strokes. It shows exactly this one"
+                + " person and this one dog, and nobody else, drawn in that style and still"
+                + " clearly themselves:")
+        .contains(
+            "The background is soft washes of pale colour fading into white paper and they wear"
+                + " loosely brushed everyday clothes.")
+        .doesNotContain("Keep ")
+        .endsWith(Catalog.NO_WORDS);
   }
 }

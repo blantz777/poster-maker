@@ -180,6 +180,7 @@ public final class Catalog {
       List.of(
           new Kind(Kind.POSTER, "Poster", "🎬", false, true, ""),
           new Kind("portrait", "Painted portrait", "🖼️", false, true, ""),
+          new Kind(Kind.WATERCOLOUR, "Watercolour portrait", "🎨", false, true, ""),
           new Kind("mugshot", "Mug shot", "🚔", false, true, ""),
           new Kind("postcard", "Postcard", "🏖️", true, true, ""),
           new Kind(
@@ -251,6 +252,22 @@ public final class Catalog {
               false,
               false,
               0xF4E9D0,
+              true),
+          // Redrawn, not kept: asked to keep the heads and change the rest, the painter moved a
+          // dog in front of its owner; asked to redraw the photo, it kept the photo as composed.
+          new Style(
+              Kind.WATERCOLOUR,
+              "Watercolour portrait",
+              "🎨",
+              "a hand-painted watercolour portrait on textured paper, with wet washes, soft edges"
+                  + " and visible brush strokes",
+              "soft washes of pale colour fading into white paper",
+              "loosely brushed everyday clothes",
+              true,
+              "Baskerville",
+              true,
+              false,
+              0xFFF8E7,
               true),
           new Style(
               "mugshot",

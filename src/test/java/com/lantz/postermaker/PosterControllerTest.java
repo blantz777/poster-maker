@@ -86,7 +86,7 @@ class PosterControllerTest {
     final Map<String, Object> choices = controller.choices();
     assertThat(choices).containsOnlyKeys("kinds", "styles", "limits");
     assertThat((List<Object>) choices.get("kinds"))
-        .hasSize(11)
+        .hasSize(12)
         .startsWith(
             Map.of("id", "poster", "label", "Poster", "emoji", "🎬", "painted", true, "hint", ""))
         .contains(
