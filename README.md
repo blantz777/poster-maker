@@ -1,6 +1,6 @@
 # Poster Maker
 
-![Poster Maker: the wall of pictures made, among them a western poster, a photo booth strip, a postcard and an unfinished puzzle](docs/wall.jpg)
+![Poster Maker: the wall of pictures made, among them two watercolours, a western poster, a photo booth strip, a postcard and an unfinished puzzle](docs/wall.jpg)
 
 A picture from a photo and a few words, in three steps: choose a photo of one person or a few, a
 pet, or both (a file, or a link to one on the web), and say how many people and which animals are
