@@ -91,7 +91,9 @@ class ArtClientTest {
                         + "\"width\":480,\"height\":320,\"image\":\"QUJD\"}")));
     assertThat(art.longSide()).isEqualTo(480);
     assertThat(
-            new ArtClient(new PosterMakerProperties("http://x", 5, 640, 480, "p", 3, 2, 1, 4096))
+            new ArtClient(
+                    new PosterMakerProperties(
+                        "http://x", 5, 640, 480, "p", 3, 2, 1, 4096, 1_000_000))
                 .longSide())
         .isEqualTo(640);
   }

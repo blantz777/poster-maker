@@ -11,9 +11,13 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Random;
 import java.util.Set;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 /**
  * The pictures the app makes from a photo itself, without the picture model: black and white, a
@@ -60,8 +64,7 @@ public final class Effects {
 
   /** The photo upright (a phone's photo says which way is up) and no larger than asked. */
   static BufferedImage load(final byte[] photo, final int longSide) throws IOException {
-    final BufferedImage read = ImageIO.read(new ByteArrayInputStream(photo));
-    if (read == null) throw new IOException("the photo can't be read");
+    final BufferedImage read = decode(photo, longSide);
     final int turns = turns(orientation(photo));
     final boolean sideways = turns % 2 == 1;
     final int w = sideways ? read.getHeight() : read.getWidth();
@@ -84,6 +87,29 @@ public final class Effects {
     g.drawImage(read, at, null);
     g.dispose();
     return image;
+  }
+
+  /**
+   * The file decoded. A photo far larger than asked is read skipping pixels (every second, third,
+   * ... in both directions), leaving at least twice the size asked for, so that a huge photo never
+   * needs its whole size in memory.
+   */
+  private static BufferedImage decode(final byte[] photo, final int longSide) throws IOException {
+    try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(photo))) {
+      final Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+      if (!readers.hasNext()) throw new IOException("the photo can't be read");
+      final ImageReader reader = readers.next();
+      try {
+        reader.setInput(in, true, true);
+        final int step =
+            Math.max(1, Math.max(reader.getWidth(0), reader.getHeight(0)) / (2 * longSide));
+        final ImageReadParam param = reader.getDefaultReadParam();
+        param.setSourceSubsampling(step, step, 0, 0);
+        return reader.read(0, param);
+      } finally {
+        reader.dispose();
+      }
+    }
   }
 
   /** How many quarter turns clockwise bring a photo with an EXIF orientation upright. */

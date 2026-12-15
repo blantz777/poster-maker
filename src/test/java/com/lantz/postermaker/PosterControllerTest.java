@@ -284,12 +284,61 @@ class PosterControllerTest {
   }
 
   @Test
+  void aPhotoThatDeclaresTooManyPixelsIsRefusedBeforeItIsDecoded() throws Exception {
+    final PosterController strict =
+        new PosterController(
+            jobs,
+            store,
+            new PosterMakerProperties(
+                "http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 1 << 20, 2_000_000),
+            makers,
+            fetcher);
+    // 2,001,000 pixels in a file of a few kilobytes.
+    final ResponseEntity<Map<String, String>> big =
+        strict.make(
+            photo(Pictures.png(2001, 1000)),
+            null,
+            "action",
+            null,
+            1,
+            null,
+            null,
+            null,
+            "T",
+            null,
+            null,
+            null);
+    assertProblem(big, "That photo has too many pixels. Please use one under 2 megapixels.");
+    verify(jobs, never()).submit(any(), any(), any());
+    // Exactly the limit is taken.
+    assertThat(
+            strict
+                .make(
+                    photo(Pictures.png(2000, 1000)),
+                    null,
+                    "action",
+                    null,
+                    1,
+                    null,
+                    null,
+                    null,
+                    "T",
+                    null,
+                    null,
+                    null)
+                .getStatusCode()
+                .value())
+        .isEqualTo(202);
+  }
+
+  @Test
   void theLimitIsSaidInMegabytes() throws Exception {
     final PosterController roomy =
         new PosterController(
             jobs,
             store,
-            new PosterMakerProperties("http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 3 << 20),
+            new PosterMakerProperties(
+                "http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 3 << 20, 1_000_000),
             makers,
             fetcher);
     assertProblem(

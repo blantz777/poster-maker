@@ -16,6 +16,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxWaitingPerMaker how many of them may be one maker's (the home network is not held to
  *     it)
  * @param maxPhotoBytes the largest photo taken
+ * @param maxPhotoPixels the most pixels (width times height) a photo may declare; read from its
+ *     header before anything is decoded
  */
 @ConfigurationProperties(prefix = "poster-maker")
 public record PosterMakerProperties(
@@ -27,4 +29,5 @@ public record PosterMakerProperties(
     @DefaultValue("200") int maxPosters,
     @DefaultValue("10") int maxWaiting,
     @DefaultValue("2") int maxWaitingPerMaker,
-    @DefaultValue("10485760") int maxPhotoBytes) {}
+    @DefaultValue("10485760") int maxPhotoBytes,
+    @DefaultValue("50000000") long maxPhotoPixels) {}

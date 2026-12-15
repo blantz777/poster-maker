@@ -453,4 +453,26 @@ class EffectsTest {
             115, 226, 114, 234, 120, 240, 1, 100, 240, 1, 100, 224, 3, 95.2, 228.8, 88.8, 228, 88.8,
             220, 3, 88.8, 212, 95.2, 211.2, 100, 216, 1, 100, 200, 4);
   }
+
+  @Test
+  void aPhotoFarLargerThanAskedIsReadSkippingPixelsAndStillShowsTheSame() throws Exception {
+    // Left half red, right half blue, 2000 x 1200: ten times the size asked for.
+    final BufferedImage big = plain(2000, 1200, 0xFF0000);
+    final Graphics2D g = big.createGraphics();
+    g.setColor(new Color(0x0000FF));
+    g.fillRect(1000, 0, 1000, 1200);
+    g.dispose();
+    final BufferedImage small = Effects.load(file(big, "png"), 200);
+    assertThat(small.getWidth()).isEqualTo(200);
+    assertThat(small.getHeight()).isEqualTo(120);
+    assertThat(small.getRGB(40, 60) & 0xFFFFFF).isEqualTo(0xFF0000);
+    assertThat(small.getRGB(160, 60) & 0xFFFFFF).isEqualTo(0x0000FF);
+    // Just under four times the size asked for is read whole (no pixel skipped), and fits too.
+    final BufferedImage near = Effects.load(file(plain(799, 400, 0x808080), "png"), 200);
+    assertThat(near.getWidth()).isEqualTo(200);
+    assertThat(near.getHeight()).isEqualTo(100);
+    // A header with no picture behind it fails as an unreadable photo does.
+    final byte[] cut = java.util.Arrays.copyOf(file(plain(8, 8, 0), "png"), 30);
+    assertThatThrownBy(() -> Effects.load(cut, 100)).isInstanceOf(IOException.class);
+  }
 }

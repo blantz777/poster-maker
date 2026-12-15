@@ -212,6 +212,12 @@ public class PosterController {
               ? "That file isn't a photo this can read. Please use a JPEG or PNG."
               : "That link isn't a photo this can read. Please use a link to a JPEG or PNG.");
     }
+    if (Uploads.pixels(bytes) > props.maxPhotoPixels()) {
+      return problem(
+          "That photo has too many pixels. Please use one under "
+              + props.maxPhotoPixels() / 1_000_000
+              + " megapixels.");
+    }
     if (jobs.waiting() >= props.maxWaiting()) {
       return problem("Too many posters are waiting to be painted. Please try again in a while.");
     }

@@ -136,6 +136,7 @@ default): that header is what tells an outside visitor from the home network.
 | `makers-dir` | `~/ai-env/poster-maker/makers` | who made what (`<id>.json`: the key's hash and the name) |
 | `max-per-maker` | 10 | how many posters one maker keeps |
 | `max-photo-bytes` | 10485760 | the largest photo (also `spring.servlet.multipart.*`) |
+| `max-photo-pixels` | 50000000 | the most pixels (width × height) a photo may declare, read from its header before decoding |
 
 ## Build, run, deploy
 
