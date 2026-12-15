@@ -7,6 +7,8 @@ pet, or both (a file, or a link to one on the web), and say how many people and 
 in it; pick what to make of it; type a title, and optionally a tagline and a line of small print.
 The words are lettered on the picture exactly as typed.
 
+**Try it: [www.blantz.net/posters](https://www.blantz.net/posters/)**
+
 ![Step two of the wizard: what the picture should be, and for a poster which kind](docs/wizard.jpg)
 
 The pictures above were made from invented sample photos.
