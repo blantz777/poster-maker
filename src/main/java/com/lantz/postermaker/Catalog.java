@@ -182,6 +182,14 @@ public final class Catalog {
           new Kind("portrait", "Painted portrait", "🖼️", false, true, ""),
           new Kind(Kind.WATERCOLOUR, "Watercolour portrait", "🎨", false, true, ""),
           new Kind("mugshot", "Mug shot", "🚔", false, true, ""),
+          new Kind(
+              Kind.COLOUR,
+              "Colour by number",
+              "🖍️",
+              false,
+              true,
+              "A page to print and colour in, with numbered areas, a list of crayons and the"
+                  + " answer. Only a title is printed on it."),
           new Kind("postcard", "Postcard", "🏖️", true, true, ""),
           new Kind(
               "oldphoto",
@@ -268,6 +276,21 @@ public final class Catalog {
               true,
               false,
               0xFFF8E7,
+              true),
+          new Style(
+              Kind.COLOUR,
+              "Colour by number",
+              "🖍️",
+              "a flat vector cartoon for a children's colouring book: bold simple shapes with clean"
+                  + " black outlines, each filled with one solid flat colour from a small palette"
+                  + " of bright colours, with no shading, no gradients and no texture",
+              "the photo's own, simplified to a few large flat shapes",
+              "what they wear in the photo, in flat colours",
+              true,
+              "Helvetica Neue",
+              false,
+              false,
+              0x2E2E2E,
               true),
           new Style(
               "mugshot",

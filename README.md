@@ -17,6 +17,7 @@ What it makes (`Catalog.kinds()`):
 |---|---|
 | Poster | painted, in one of ten styles (action thriller, romantic comedy, western, magazine cover, ...); the one kind that needs a title |
 | Watercolour portrait | painted, but redrawn like the animated and travel poster styles instead of kept: asked to keep the heads and change the rest, the painter moved a dog in front of its owner in a trial (2026-12-14); asked to redraw the photo, it kept it as composed, likeness included. It sometimes scribbles a signature in a corner. Its words go under the picture, in a band of the paper's colour lettered in dark ink (`Montage.caption`): shaded across pale paper they looked muddy |
+| Colour by number | painted as a flat cartoon with black outlines, then cut into a page to print and colour by `ColourByNumber` (Java2D, no model): the painter's line work is lifted off and printed as it is, the painting's colours are gathered into at most 12 and each moved to one of 29 named crayons, areas too small or thin to colour go to their neighbours, and every area left gets its crayon's number where it has most room clear of its edge and of line work; a thin line runs between areas and round the picture, and under it is a legend of swatch, number and name. The kept picture is the painting, so the answer (the same page coloured in) is made from it when asked for. Only a title is printed, at the head of the page. Straight from a photo the areas were specks and patches in a trial (2026-12-14), hence the painting first |
 | Painted portrait, mug shot, old photograph | painted like a poster: the heads kept, the background and clothes changed |
 | Postcard | the same, lying on its side (the settings' width and height swapped) |
 | Another age | painted: the people shown at an age from 5 to 100, everything else as photographed. Older works well; younger is a guess (a trial made a 25-year-old who was someone else) |
@@ -115,6 +116,7 @@ default): that header is what tells an outside visitor from the home network.
 | `GET /api/posters/{id}` | `stage` `WAITING` (with `ahead`), `PAINTING`, `DONE` (with the words) or `FAILED` (with `error`) |
 | `GET /api/posters` | the posters made, newest first, each with `by` and `mine` |
 | `GET /api/posters/{id}/image` | the poster, PNG |
+| `GET /api/posters/{id}/answer` | a page to colour by number, coloured in, PNG; 404 for any other kind |
 | `PUT /api/posters/{id}/words` | `{title, tagline?, credit?}`: letters the same picture again; 403 unless its maker or the home network |
 | `DELETE /api/posters/{id}` | removes it; 403 unless its maker or the home network |
 
@@ -151,6 +153,7 @@ src/main/java/com/lantz/postermaker/
   Catalog, Kind, Style  the kinds of picture, the poster styles and their prompts
   Effects               black and white, negative, puzzle: made from the photo itself
   Montage               a strip or a sheet of ages from several paintings, and their words
+  ColourByNumber        a page to colour by number, and its answer, from a flat painting
   PhotoFetcher          a photo from a web link, public addresses only
   ArtClient             the router's /v1/images/art
   Lettering             the words, drawn on the painted picture
@@ -158,5 +161,6 @@ src/main/java/com/lantz/postermaker/
   Makers                who made each poster: only its maker changes or deletes it
   PosterStore, Poster   posters on disk
   PosterController      the API
+  ColourController      the answer to a page to colour
 frontend/               the page (plain JavaScript, Vite, Vitest)
 ```

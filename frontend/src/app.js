@@ -326,6 +326,9 @@ function show(poster) {
   el('poster-image').alt = name(poster)
   el('poster-download').href = src
   el('poster-download').download = `${name(poster).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'poster'}.png`
+  // A page to colour comes with its answer: the same page coloured in.
+  el('poster-answer').href = api(`api/posters/${poster.id}/answer`)
+  el('poster-answer').classList.toggle('hidden', poster.style !== 'colour')
   el('words-title').value = poster.title
   el('words-title-label').textContent = posterStyles.includes(poster.style) ? 'The title' : 'A title (optional)'
   el('words-tagline').value = poster.tagline

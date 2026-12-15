@@ -69,4 +69,16 @@ class SheetTest {
     assertThat(Pictures.read(Sheet.of(ART, style, Pictures.poster("", "", ""))).getHeight())
         .isEqualTo(H);
   }
+
+  @Test
+  void aPaintingToColourBecomesItsPageWithOnlyItsTitle() throws IOException {
+    final Style colour = Catalog.style(Kind.COLOUR).orElseThrow();
+    // A low picture, to be quick.
+    final byte[] art = Pictures.png(140, 10);
+    final byte[] bare = ColourByNumber.of(art, "").page();
+    assertThat(Sheet.of(art, colour, Pictures.poster("", "", ""))).isEqualTo(bare);
+    assertThat(Sheet.of(art, colour, Pictures.poster("Us", "tag", "credit")))
+        .isEqualTo(ColourByNumber.of(art, "Us").page())
+        .isNotEqualTo(bare);
+  }
 }

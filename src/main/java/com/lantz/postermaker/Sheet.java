@@ -8,7 +8,8 @@ import javax.imageio.ImageIO;
 
 /**
  * The finished picture: lettered when it has words (a poster across its picture, a strip or a sheet
- * of ages at its foot, a watercolour under it), else the picture as it is.
+ * of ages at its foot, a watercolour under it), else the picture as it is. A painting made to be
+ * coloured in becomes its page to colour by number.
  */
 public final class Sheet {
 
@@ -24,6 +25,7 @@ public final class Sheet {
    */
   public static byte[] of(final byte[] art, final Style style, final Poster poster)
       throws IOException {
+    if (Kind.COLOUR.equals(style.id())) return ColourByNumber.of(art, poster.title()).page();
     final boolean wordless =
         poster.title().isEmpty() && poster.tagline().isEmpty() && poster.credit().isEmpty();
     if (wordless) return plain(art);

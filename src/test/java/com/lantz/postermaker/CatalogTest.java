@@ -169,6 +169,7 @@ class CatalogTest {
             "portrait",
             "watercolour",
             "mugshot",
+            "colour",
             "postcard",
             "oldphoto",
             "age",
@@ -324,6 +325,25 @@ class CatalogTest {
             "The background is soft washes of pale colour fading into white paper and they wear"
                 + " loosely brushed everyday clothes.")
         .doesNotContain("Keep ")
+        .endsWith(Catalog.NO_WORDS);
+  }
+
+  @Test
+  void aPageToColourIsPaintedFlatWithItsOwnClothesAndPlace() {
+    final Style colour = Catalog.style(Kind.COLOUR).orElseThrow();
+    assertThat(colour.drawn()).isTrue();
+    assertThat(Catalog.kind(colour).painted()).isTrue();
+    assertThat(Catalog.kind(colour).hint()).contains("Only a title is printed on it.");
+    assertThat(Catalog.prompt(colour, 1, "dog", 1, false, "", 0))
+        .startsWith(
+            "Redraw the photo as a flat vector cartoon for a children's colouring book: bold"
+                + " simple shapes with clean black outlines, each filled with one solid flat"
+                + " colour from a small palette of bright colours, with no shading, no gradients"
+                + " and no texture. It shows exactly this one person and this one dog, and nobody"
+                + " else,")
+        .contains(
+            "The background is the photo's own, simplified to a few large flat shapes and they"
+                + " wear what they wear in the photo, in flat colours.")
         .endsWith(Catalog.NO_WORDS);
   }
 }

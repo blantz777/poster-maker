@@ -31,6 +31,9 @@ public record Kind(
   /** A watercolour: its words go under it, on the paper, not across it. */
   public static final String WATERCOLOUR = "watercolour";
 
+  /** A page to colour by number, cut from a flat-coloured painting; its answer comes with it. */
+  public static final String COLOUR = "colour";
+
   /** Whether this is the poster. */
   public boolean poster() {
     return POSTER.equals(id);

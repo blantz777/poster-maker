@@ -304,6 +304,17 @@ describe('a photo from a link', () => {
   })
 })
 
+describe('a page to colour by number', () => {
+  it('comes with a link to its answer', async () => {
+    const PAGE = { id: 'p5', style: 'colour', label: 'Colour by number', title: 'Us', tagline: '', credit: '', created: '2026-12-14T12:00:00Z', by: '', mine: true }
+    await boot({ 'GET /api/posters': reply([PAGE]) })
+    document.querySelector('.wall-poster[data-id="p5"]').click()
+    expect(visible('poster-answer')).toBe(true)
+    expect($('poster-answer').getAttribute('href')).toBe('/api/posters/p5/answer')
+    expect($('poster-answer').target).toBe('_blank')
+  })
+})
+
 describe('a picture without a title', () => {
   const BW = { id: 'p3', style: 'bw', label: 'Black and white', title: '', tagline: '', credit: '', created: '2026-12-14T12:00:00Z', by: '', mine: true }
 
@@ -317,6 +328,7 @@ describe('a picture without a title', () => {
     document.querySelector('.wall-poster[data-id="p3"]').click()
     expect($('poster-image').alt).toBe('Black and white')
     expect($('poster-download').download).toBe('Black-and-white.png')
+    expect(visible('poster-answer')).toBe(false)
     expect(text('words-title-label')).toBe('A title (optional)')
     type('words-tagline', 'Us')
     submit('words-form')
