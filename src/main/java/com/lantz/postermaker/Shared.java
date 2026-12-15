@@ -4,6 +4,7 @@ import com.lantz.appcommons.GuardedFetcher;
 import com.lantz.appcommons.Makers;
 import java.nio.file.Path;
 import java.time.Duration;
+import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,6 +12,15 @@ import org.springframework.context.annotation.Configuration;
 /** What Poster Maker takes from the apps' shared library, set up with its own settings. */
 @Configuration
 public class Shared {
+
+  /**
+   * Pictures are decoded and written in memory. ImageIO otherwise copies each one it reads or
+   * writes to a temporary file ({@code imageio*.tmp}) meanwhile, and a photo is to be nowhere on
+   * disk (#4).
+   */
+  public Shared() {
+    ImageIO.setUseCache(false);
+  }
 
   /**
    * Who made each poster, so that only its maker can change its words or delete it.

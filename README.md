@@ -76,9 +76,12 @@ which Java's own reader ignores) and makes it no larger than a painted picture.
 ## Photos
 
 The photo is used once. It is held in memory from the upload until its picture is painted and is
-never written to disk by this app; the router and the art server pass it on in memory too (the art
-server writes it to a temporary folder for the model and removes it straight after). JPEG and PNG
-are taken, up to 10 MB.
+never written to disk by this app (`spring.servlet.multipart.file-size-threshold` is above the
+largest upload, so Tomcat keeps the part in memory too, and `Shared` turns off ImageIO's
+temporary-file cache, which copied every picture it decoded to `imageio*.tmp` meanwhile); the router and the art server pass it on
+in memory, except that the art server writes it to a temporary folder for the model and removes
+that folder when the painting ends or fails. JPEG and PNG are taken, up to 10 MB. The page says
+the same: the photo is kept only while its picture is made.
 
 A photo can also be given as a web link (`photoUrl`). app-commons' `GuardedFetcher` downloads it into memory,
 with the same size limit, and only from the public internet: an `http` or `https` link whose host
@@ -87,6 +90,14 @@ checked the same way, since the page is open to anyone.
 
 What is kept is the picture made, not the photo. For black and white, negative and the puzzle
 that picture is the photo itself with the effect on it.
+
+## Who sees what
+
+Every picture is on the wall, with its likeness and words, for anyone who opens the page; the page
+says so beside the photo. A maker can keep one off the wall (`unlisted`, a box in the last step):
+it is then listed to its maker and the home network only. Its own address still answers anyone
+(`GET /api/posters/{id}` and its image), so its maker can pass on a link to it: the page opens
+`?poster=<id>` on that picture, and every picture shows its link.
 
 ## Who may change what
 
@@ -114,9 +125,9 @@ default): that header is what tells an outside visitor from the home network.
 | | |
 |---|---|
 | `GET /api/choices` | the kinds (`id`, `label`, `emoji`, `painted`, `hint`), the poster styles (`id`, `label`, `emoji`) and the fields' limits |
-| `POST /api/posters` | multipart: `photo` or `photoUrl` (a public web link), `style` (a poster style, or a kind other than the poster), `age`? (the age to show, 5 to 100, for the kind `age`; how old they are now, 5 to 85, for the kind `ages`), `people` (0 to 5; 5 means more; 0 only with an animal), `animal`? (`dog`, `cat`, `bird`, or `pet` for any other), `animals`? (how many, 1 to 3; 3 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`? → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
+| `POST /api/posters` | multipart: `photo` or `photoUrl` (a public web link), `style` (a poster style, or a kind other than the poster), `age`? (the age to show, 5 to 100, for the kind `age`; how old they are now, 5 to 85, for the kind `ages`), `people` (0 to 5; 5 means more; 0 only with an animal), `animal`? (`dog`, `cat`, `bird`, or `pet` for any other), `animals`? (how many, 1 to 3; 3 means more), `hats`? (true when someone wears a hat that should stay on), `title`, `tagline`?, `credit`?, `about`?, `unlisted`? (true keeps it off the wall) → 202 `{id}`, or 400 `{error}` with a sentence for the maker |
 | `GET /api/posters/{id}` | `stage` `WAITING` (with `ahead`), `PAINTING`, `DONE` (with the words) or `FAILED` (with `error`) |
-| `GET /api/posters` | the posters made, newest first, each with `by` and `mine` |
+| `GET /api/posters` | the wall: the posters made, newest first, each with `by`, `mine` and `unlisted`; one kept off the wall is listed to its maker and the home network only |
 | `GET /api/posters/{id}/image` | the poster, PNG |
 | `GET /api/posters/{id}/answer` | a page to colour by number, coloured in, PNG; 404 for any other kind |
 | `PUT /api/posters/{id}/words` | `{title, tagline?, credit?}`: letters the same picture again; 403 unless its maker or the home network |

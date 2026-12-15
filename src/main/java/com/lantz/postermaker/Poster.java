@@ -20,6 +20,8 @@ import org.jspecify.annotations.Nullable;
  * @param age the age the people were to be shown at, for the kind "another age"; 0 otherwise
  * @param about what the maker asked the picture to bring out; empty for nothing
  * @param created when it was asked for
+ * @param unlisted whether its maker kept it off the wall: listed to its maker and the home network
+ *     only, though anyone given its link can open it; false for a poster kept before this was asked
  */
 public record Poster(
     String id,
@@ -33,7 +35,27 @@ public record Poster(
     boolean hats,
     int age,
     String about,
-    Instant created) {
+    Instant created,
+    boolean unlisted) {
+
+  /** A poster on the wall. */
+  public Poster(
+      final String id,
+      final String style,
+      final String title,
+      final String tagline,
+      final String credit,
+      final int people,
+      final @Nullable String animal,
+      final int animals,
+      final boolean hats,
+      final int age,
+      final String about,
+      final Instant created) {
+    this(
+        id, style, title, tagline, credit, people, animal, animals, hats, age, about, created,
+        false);
+  }
 
   /** The same poster with other words. */
   public Poster worded(final String newTitle, final String newTagline, final String newCredit) {
@@ -49,7 +71,8 @@ public record Poster(
         hats,
         age,
         about,
-        created);
+        created,
+        unlisted);
   }
 
   /** The kind of animal the photo showed; empty for none, also for a poster kept before animals. */

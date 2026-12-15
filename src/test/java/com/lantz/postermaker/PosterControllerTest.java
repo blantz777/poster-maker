@@ -1,6 +1,7 @@
 package com.lantz.postermaker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -67,7 +68,19 @@ class PosterControllerTest {
   private ResponseEntity<Map<String, String>> make(
       final MockMultipartFile photo, final String style, final String title) throws Exception {
     return controller.make(
-        photo, null, style, null, 2, null, null, null, title, " A tagline ", null, "On a\tboat");
+        photo,
+        null,
+        style,
+        null,
+        2,
+        null,
+        null,
+        null,
+        title,
+        " A tagline ",
+        null,
+        "On a\tboat",
+        null);
   }
 
   private static void assertProblem(
@@ -160,7 +173,19 @@ class PosterControllerTest {
             jobs, store, Pictures.props("http://x", dir.toString()), makers, fetcher);
     assertThat(
             real.make(
-                    photo(PHOTO), null, "action", null, 1, null, null, null, "T", null, null, null)
+                    photo(PHOTO),
+                    null,
+                    "action",
+                    null,
+                    1,
+                    null,
+                    null,
+                    null,
+                    "T",
+                    null,
+                    null,
+                    null,
+                    null)
                 .getStatusCode()
                 .value())
         .isEqualTo(202);
@@ -186,7 +211,8 @@ class PosterControllerTest {
         "t".repeat(70),
         "g".repeat(130),
         "c".repeat(90),
-        "a".repeat(410));
+        "a".repeat(410),
+        null);
     final ArgumentCaptor<Poster> poster = ArgumentCaptor.forClass(Poster.class);
     verify(jobs).submit(poster.capture(), any(), any());
     assertThat(poster.getValue().title()).hasSize(60);
@@ -202,15 +228,27 @@ class PosterControllerTest {
     final String count = "Please say how many people are in the photo.";
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "action", null, null, null, null, null, "T", null, null, null),
+            photo(PHOTO),
+            null,
+            "action",
+            null,
+            null,
+            null,
+            null,
+            null,
+            "T",
+            null,
+            null,
+            null,
+            null),
         count);
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "action", null, -1, null, null, null, "T", null, null, null),
+            photo(PHOTO), null, "action", null, -1, null, null, null, "T", null, null, null, null),
         count);
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "action", null, 6, null, null, null, "T", null, null, null),
+            photo(PHOTO), null, "action", null, 6, null, null, null, "T", null, null, null, null),
         count);
     assertProblem(make(photo(PHOTO), "action", " "), "Please give the poster a title.");
     assertProblem(make(photo(PHOTO), "action", null), "Please give the poster a title.");
@@ -245,20 +283,37 @@ class PosterControllerTest {
                     "T",
                     null,
                     null,
+                    null,
                     null)
                 .getStatusCode()
                 .value())
         .isEqualTo(202);
     assertThat(
             controller
-                .make(photo(PHOTO), null, "action", null, 0, "cat", 2, null, "T", null, null, null)
+                .make(
+                    photo(PHOTO),
+                    null,
+                    "action",
+                    null,
+                    0,
+                    "cat",
+                    2,
+                    null,
+                    "T",
+                    null,
+                    null,
+                    null,
+                    null)
                 .getStatusCode()
                 .value())
         .isEqualTo(202);
-    controller.make(photo(PHOTO), null, "action", null, 0, "bird", 9, null, "T", null, null, null);
-    controller.make(photo(PHOTO), null, "action", null, 0, "pet", 0, null, "T", null, null, null);
+    controller.make(
+        photo(PHOTO), null, "action", null, 0, "bird", 9, null, "T", null, null, null, null);
+    controller.make(
+        photo(PHOTO), null, "action", null, 0, "pet", 0, null, "T", null, null, null, null);
     // No animal: a count sent anyway means nothing.
-    controller.make(photo(PHOTO), null, "action", null, 1, "", 2, null, "T", null, null, null);
+    controller.make(
+        photo(PHOTO), null, "action", null, 1, "", 2, null, "T", null, null, null, null);
     verify(jobs, org.mockito.Mockito.times(5)).submit(poster.capture(), any(), any());
     assertThat(poster.getAllValues())
         .extracting(Poster::people, Poster::pet, Poster::animals)
@@ -271,15 +326,15 @@ class PosterControllerTest {
 
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "action", null, 1, "dragon", 1, null, "T", null, null, null),
+            photo(PHOTO), null, "action", null, 1, "dragon", 1, null, "T", null, null, null, null),
         "Please say what kind of animal is in the photo.");
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "action", null, 0, null, null, null, "T", null, null, null),
+            photo(PHOTO), null, "action", null, 0, null, null, null, "T", null, null, null, null),
         "Please say who is in the photo: at least one person or an animal.");
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "action", null, -1, "dog", 1, null, "T", null, null, null),
+            photo(PHOTO), null, "action", null, -1, "dog", 1, null, "T", null, null, null, null),
         "Please say how many people are in the photo.");
   }
 
@@ -307,6 +362,7 @@ class PosterControllerTest {
             "T",
             null,
             null,
+            null,
             null);
     assertProblem(big, "That photo has too many pixels. Please use one under 2 megapixels.");
     verify(jobs, never()).submit(any(), any(), any());
@@ -323,6 +379,7 @@ class PosterControllerTest {
                     null,
                     null,
                     "T",
+                    null,
                     null,
                     null,
                     null)
@@ -352,6 +409,7 @@ class PosterControllerTest {
             null,
             null,
             "T",
+            null,
             null,
             null,
             null),
@@ -490,7 +548,54 @@ class PosterControllerTest {
             Map.entry("credit", "Credit"),
             Map.entry("created", "2026-12-13T12:00:00Z"),
             Map.entry("by", ""),
-            Map.entry("mine", true));
+            Map.entry("mine", true),
+            Map.entry("unlisted", false));
+  }
+
+  @Test
+  void aPosterKeptOffTheWallIsListedToItsMakerOnlyButOpensByItsAddress() throws Exception {
+    who.set(ANN);
+    final ResponseEntity<Map<String, String>> res =
+        controller.make(
+            photo(PHOTO),
+            null,
+            "western",
+            null,
+            1,
+            null,
+            null,
+            null,
+            "Ours",
+            null,
+            null,
+            null,
+            true);
+    assertThat(res.getStatusCode().value()).isEqualTo(202);
+    final ArgumentCaptor<Poster> made = ArgumentCaptor.forClass(Poster.class);
+    verify(jobs).submit(made.capture(), any(), any());
+    assertThat(made.getValue().unlisted()).isTrue();
+    final String id = made.getValue().id();
+    store.save(made.getValue(), ART, ART);
+    keep(Pictures.ID, "Open");
+
+    // Its maker sees both, and which one is off the wall.
+    assertThat(controller.posters())
+        .extracting(v -> v.get("title"), v -> v.get("unlisted"))
+        .containsExactlyInAnyOrder(tuple("Ours", true), tuple("Open", false));
+    // Someone else sees only the open one; the home network sees both.
+    who.set(BOB);
+    assertThat(controller.posters()).extracting(v -> v.get("title")).containsExactly("Open");
+    who.set(HOME);
+    assertThat(controller.posters()).hasSize(2);
+    // Whoever was given its address can still open it and its picture.
+    who.set(BOB);
+    assertThat(controller.poster(id).getBody())
+        .containsEntry("title", "Ours")
+        .containsEntry("unlisted", true)
+        .containsEntry("mine", false);
+    assertThat(controller.image(id).getStatusCode().value()).isEqualTo(200);
+    // Changing the words leaves it off the wall.
+    assertThat(made.getValue().worded("New", "", "").unlisted()).isTrue();
   }
 
   @Test
@@ -508,7 +613,8 @@ class PosterControllerTest {
                 "credit", "Credit",
                 "created", "2026-12-13T12:00:00Z",
                 "by", "",
-                "mine", true));
+                "mine", true,
+                "unlisted", false));
     final ResponseEntity<byte[]> image = controller.image(Pictures.ID);
     assertThat(image.getStatusCode().value()).isEqualTo(200);
     assertThat(image.getHeaders().getContentType()).hasToString("image/png");
@@ -569,7 +675,7 @@ class PosterControllerTest {
       final String style, final Integer age, final Integer people, final String title)
       throws Exception {
     return controller.make(
-        photo(PHOTO), null, style, age, people, null, null, null, title, null, null, null);
+        photo(PHOTO), null, style, age, people, null, null, null, title, null, null, null, null);
   }
 
   private Poster submitted() {
@@ -600,7 +706,19 @@ class PosterControllerTest {
     // The animal is still checked, and a painted kind still needs the count.
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "bw", null, null, "dragon", null, null, null, null, null, null),
+            photo(PHOTO),
+            null,
+            "bw",
+            null,
+            null,
+            "dragon",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null),
         "Please say what kind of animal is in the photo.");
     assertProblem(
         kind("portrait", null, null, null), "Please say how many people are in the photo.");
@@ -613,11 +731,11 @@ class PosterControllerTest {
   void aSheetOfAgesNeedsAPersonAndHowOldTheyAreNow() throws Exception {
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "ages", 50, 0, "dog", null, null, null, null, null, null),
+            photo(PHOTO), null, "ages", 50, 0, "dog", null, null, null, null, null, null, null),
         "Through the years needs at least one person in the photo.");
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "ages", 50, null, "dog", null, null, null, null, null, null),
+            photo(PHOTO), null, "ages", 50, null, "dog", null, null, null, null, null, null, null),
         "Please say how many people are in the photo.");
     final String range = "Please say how old they are now, from 5 to 85.";
     assertProblem(kind("ages", null, 1, null), range);
@@ -639,7 +757,7 @@ class PosterControllerTest {
     final String person = "Another age needs at least one person in the photo.";
     assertProblem(
         controller.make(
-            photo(PHOTO), null, "age", 50, 0, "dog", null, null, null, null, null, null),
+            photo(PHOTO), null, "age", 50, 0, "dog", null, null, null, null, null, null, null),
         person);
     final String range = "Please give an age from 5 to 100.";
     assertProblem(kind("age", null, 1, null), range);
@@ -668,6 +786,7 @@ class PosterControllerTest {
                     null,
                     null,
                     null,
+                    null,
                     null)
                 .getStatusCode()
                 .value())
@@ -680,6 +799,7 @@ class PosterControllerTest {
                     photo(new byte[0]),
                     "https://example.com/us.png",
                     "bw",
+                    null,
                     null,
                     null,
                     null,
@@ -709,6 +829,7 @@ class PosterControllerTest {
             null,
             null,
             null,
+            null,
             null),
         "That link isn't a photo this can read. Please use a link to a JPEG or PNG.");
     // The fetcher's own sentence is passed on.
@@ -716,17 +837,31 @@ class PosterControllerTest {
         .thenThrow(new GuardedFetcher.Refused("That link isn’t on the public internet."));
     assertProblem(
         controller.make(
-            null, "http://10.0.0.1/x", "bw", null, null, null, null, null, null, null, null, null),
+            null,
+            "http://10.0.0.1/x",
+            "bw",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null),
         "That link isn’t on the public internet.");
     // Neither a photo nor a link.
     assertProblem(
-        controller.make(null, "  ", "bw", null, null, null, null, null, null, null, null, null),
+        controller.make(
+            null, "  ", "bw", null, null, null, null, null, null, null, null, null, null),
         "Please choose a photo.");
     assertProblem(
         controller.make(
             photo(new byte[] {1, 2, 3}),
             null,
             "bw",
+            null,
             null,
             null,
             null,
@@ -747,6 +882,7 @@ class PosterControllerTest {
                     photo(PHOTO),
                     "https://example.com/us.png",
                     "bw",
+                    null,
                     null,
                     null,
                     null,

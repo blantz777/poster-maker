@@ -145,3 +145,11 @@ input[type="file"] { display: block; width: 100%; font: inherit; margin-bottom: 
 .step-dot.current { color: var(--text); border-color: var(--accent); background: var(--accent-soft, rgba(196, 98, 58, 0.12)); }
 .step-dot.done { color: var(--text); }
 .wall-poster small { display: block; font-weight: 400; color: var(--muted); margin-top: 2px; }
+
+.notice {
+  margin: 0 0 22px; padding: 14px 16px; border-radius: 12px; font-size: 14px; line-height: 1.5;
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+}
+.notice strong { display: block; margin-bottom: 2px; color: var(--text); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 15px; cursor: pointer; }
+.check input { width: auto; margin: 0; }

@@ -713,6 +713,61 @@ describe('a poster', () => {
   })
 })
 
+describe('off the wall', () => {
+  const HIDDEN = { ...DONE, id: 'p9', title: 'Ours', unlisted: true }
+
+  afterEach(() => window.history.pushState({}, '', '/'))
+
+  it('is asked for only when the box is ticked', async () => {
+    const { fetchMock } = await boot({
+      'POST /api/posters': reply({ id: 'p9' }, { status: 202 }),
+      'GET /api/posters/p9': reply(HIDDEN),
+    })
+    fill()
+    submit('poster-form')
+    await flush()
+    expect(calls(fetchMock, 'POST', '/api/posters')[0][1].body.has('unlisted')).toBe(false)
+    $('btn-again').click()
+    await flush()
+    fill()
+    $('unlisted').checked = true
+    submit('poster-form')
+    await flush()
+    expect(calls(fetchMock, 'POST', '/api/posters')[1][1].body.get('unlisted')).toBe('true')
+    expect(text('poster-wall')).toContain('Kept off the wall')
+    expect($('poster-link').getAttribute('href')).toBe('/?poster=p9')
+  })
+
+  it('is marked on its maker’s wall, and a poster on the wall says nothing of it', async () => {
+    await boot({ 'GET /api/posters': reply([HIDDEN, KEPT[1]]) })
+    const made = [...document.querySelectorAll('.wall-poster')]
+    expect(made[0].querySelector('span').textContent).toBe('Oursoff the wall')
+    expect(made[1].querySelector('span').textContent).not.toContain('off the wall')
+    made[1].click()
+    expect(text('poster-wall')).toBe('')
+    expect($('poster-link').getAttribute('href')).toBe('/?poster=p2')
+  })
+
+  it('opens from its link', async () => {
+    window.history.pushState({}, '', '/?poster=p9')
+    await boot({ 'GET /api/posters/p9': reply(HIDDEN) })
+    expect(visible('panel-poster')).toBe(true)
+    expect($('poster-image').alt).toBe('Ours')
+    expect($('poster-link').getAttribute('href')).toBe('/?poster=p9')
+  })
+
+  it('says so when the link’s picture is gone, unfinished or can’t be asked for', async () => {
+    window.history.pushState({}, '', '/?poster=p9')
+    await boot({ 'GET /api/posters/p9': reply(null, { status: 404 }) })
+    expect(visible('panel-form')).toBe(true)
+    expect(text('error-box')).toContain('isn’t here any more')
+    await boot({ 'GET /api/posters/p9': reply({ id: 'p9', stage: 'PAINTING' }) })
+    expect(text('error-box')).toContain('isn’t here any more')
+    await boot({ 'GET /api/posters/p9': new TypeError('down') })
+    expect(text('error-box')).toContain('isn’t answering')
+  })
+})
+
 describe('paths and clocks', () => {
   it('builds paths from the folder the page is served in', async () => {
     const { app } = await boot()

@@ -138,6 +138,7 @@ public class PosterController {
    * @param tagline the line with them (optional)
    * @param credit the small line at the foot (optional)
    * @param about what the picture should bring out (optional)
+   * @param unlisted true to keep it off the wall: only its maker sees it listed (optional)
    * @return 202 with the poster's id, or 400 with a sentence saying what is wrong
    */
   @PostMapping("/posters")
@@ -153,7 +154,8 @@ public class PosterController {
       @RequestParam(required = false) final @Nullable String title,
       @RequestParam(required = false) final @Nullable String tagline,
       @RequestParam(required = false) final @Nullable String credit,
-      @RequestParam(required = false) final @Nullable String about)
+      @RequestParam(required = false) final @Nullable String about,
+      @RequestParam(required = false) final @Nullable Boolean unlisted)
       throws IOException {
     final Optional<Style> chosen = Catalog.style(clean(style, TITLE_MAX));
     if (chosen.isEmpty()) return problem("Please choose a kind of picture.");
@@ -246,7 +248,8 @@ public class PosterController {
             Boolean.TRUE.equals(hats),
             years,
             clean(about, ABOUT_MAX),
-            clock.instant());
+            clock.instant(),
+            Boolean.TRUE.equals(unlisted));
     makers.claim(poster.id());
     jobs.submit(poster, chosen.get(), bytes);
     return ResponseEntity.accepted().body(Map.of("id", poster.id()));
@@ -273,10 +276,16 @@ public class PosterController {
     return ResponseEntity.ok(view);
   }
 
-  /** The posters made so far, newest first. */
+  /**
+   * The wall: the posters made so far, newest first. One kept off the wall is listed to its maker
+   * and the home network only; its own address still answers anyone who was given it.
+   */
   @GetMapping("/posters")
   public List<Map<String, Object>> posters() {
-    return store.all().stream().map(this::view).toList();
+    return store.all().stream()
+        .filter(p -> !p.unlisted() || makers.may(p.id()))
+        .map(this::view)
+        .toList();
   }
 
   /** A finished poster's PNG. */
@@ -345,6 +354,7 @@ public class PosterController {
     view.put("created", poster.created().toString());
     view.put("by", makers.by(poster.id()));
     view.put("mine", makers.may(poster.id()));
+    view.put("unlisted", poster.unlisted());
     return view;
   }
 

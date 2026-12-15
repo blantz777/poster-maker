@@ -82,6 +82,21 @@ class PosterStoreTest {
   }
 
   @Test
+  void aPosterKeptBeforeTheWallChoiceIsOnTheWall() throws IOException {
+    final Poster hidden = Pictures.poster("T", "", "");
+    final Poster off =
+        new Poster(hidden.id(), "action", "T", "", "", 1, "", 0, false, 0, "", Pictures.NOW, true);
+    store().save(off, new byte[] {1}, new byte[] {2});
+    assertThat(store().find(Pictures.ID)).contains(off);
+    // The same file as it was written before the choice existed.
+    final Path json = dir.resolve("posters").resolve(Pictures.ID).resolve("poster.json");
+    Files.writeString(
+        json, Files.readString(json).replaceAll(",\\s*\"unlisted\"\\s*:\\s*true", ""));
+    assertThat(Files.readString(json)).doesNotContain("unlisted");
+    assertThat(store().find(Pictures.ID)).contains(hidden);
+  }
+
+  @Test
   void aMissingPictureIsNoPicture() throws IOException {
     store().save(Pictures.poster("T", "", ""), new byte[] {1}, new byte[] {2});
     Files.delete(dir.resolve("posters").resolve(Pictures.ID).resolve("art.png"));

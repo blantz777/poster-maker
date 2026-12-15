@@ -40,9 +40,15 @@
         <p class="lead">
           A photo of one person or a few, a pet, or both. Next you pick what to make of it: a
           film poster, a painted portrait, a mug shot, a postcard, a puzzle and more. Your words
-          are lettered on it exactly as you type them. The photo itself is not kept, only the
-          picture made from it.
+          are lettered on it exactly as you type them.
         </p>
+        <div class="notice">
+          <strong>Pictures made here are shared.</strong>
+          Anyone who opens this page sees them on the wall below, with the likeness and the words
+          on them, unless you keep yours off the wall in the last step. Your photo is kept only
+          while its picture is made; what stays is the picture. Black and white, negative and the
+          puzzle are the photo itself with the effect on it.
+        </div>
 
         <label class="field-label" for="photo">A photo, with the faces clear</label>
         <input type="file" id="photo" accept="image/jpeg,image/png" />
@@ -129,6 +135,11 @@
         <input type="text" id="maker-name" maxlength="40" placeholder="Shown beside your posters on the wall" />
         <div class="hint">Only you, in this browser, can change or delete the posters you make.</div>
 
+        <label class="check"><input type="checkbox" id="unlisted" /> Keep it off the wall</label>
+        <div class="hint">
+          Off the wall, only you see it listed here. Anyone you give its link to can still open it.
+        </div>
+
         <div class="btn-row">
           <button type="button" class="btn-outline" id="btn-back-3">Back</button>
           <button type="submit" class="btn" id="btn-make">Make it</button>
@@ -164,6 +175,10 @@
       <button type="button" class="btn-outline btn-danger" id="btn-delete">Delete</button>
     </div>
     <div class="hint hidden" id="poster-by"></div>
+    <div class="hint">
+      <span id="poster-wall"></span>
+      <a id="poster-link">A link to this picture</a>
+    </div>
     <form id="words-form" class="card" autocomplete="off">
       <div class="song-title">Change the words</div>
       <div class="hint">The picture stays as it is; only the lettering is done again.</div>

@@ -237,6 +237,7 @@ async function make(e) {
     form.append('animals', animals)
   }
   form.append('hats', el('hats').checked)
+  if (el('unlisted').checked) form.append('unlisted', true)
   for (const field of ['title', 'tagline', 'credit', 'about']) form.append(field, el(field).value.trim())
   el('btn-make').disabled = true
   try {
@@ -340,7 +341,21 @@ function show(poster) {
   el('btn-delete').classList.toggle('hidden', !poster.mine)
   el('poster-by').textContent = poster.by ? `Made by ${poster.by}` : ''
   el('poster-by').classList.toggle('hidden', !poster.by)
+  el('poster-wall').textContent = poster.unlisted ? 'Kept off the wall: only whoever has its link can open it.' : ''
+  el('poster-link').href = `${api('./')}?poster=${encodeURIComponent(poster.id)}`
   panel('poster')
+}
+
+/** Opens the picture a link names; a link to one that is gone, or still being made, opens the page. */
+async function open(id) {
+  try {
+    const res = await fetch(api(`api/posters/${encodeURIComponent(id)}`), { headers: maker() })
+    const poster = res.ok ? await res.json() : null
+    if (poster?.stage === 'DONE') show(poster)
+    else showError('That picture isn’t here any more.')
+  } catch {
+    showError('The Poster Maker isn’t answering. Please try again in a minute.')
+  }
 }
 
 async function reword(e) {
@@ -397,7 +412,7 @@ async function loadWall() {
   el('wall').innerHTML = posters.map(p => `
     <button type="button" class="wall-poster" data-id="${escHtml(p.id)}">
       <img loading="lazy" alt="" src="${escHtml(api(`api/posters/${p.id}/image`))}?v=${encodeURIComponent(p.title + p.tagline + p.credit)}" />
-      <span>${escHtml(name(p))}${p.by ? `<small>by ${escHtml(p.by)}</small>` : ''}</span>
+      <span>${escHtml(name(p))}${p.by ? `<small>by ${escHtml(p.by)}</small>` : ''}${p.unlisted ? '<small>off the wall</small>' : ''}</span>
     </button>`).join('')
 }
 
@@ -467,5 +482,8 @@ export async function start() {
   }
   await loadWall()
   const waiting = pending()
-  if (waiting) await wait(waiting)
+  if (waiting) return wait(waiting)
+  // A link to one picture ("?poster=<id>") opens it, on the wall or not.
+  const linked = new URLSearchParams(window.location.search).get('poster')
+  if (linked) await open(linked)
 }
