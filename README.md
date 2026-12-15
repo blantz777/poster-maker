@@ -116,6 +116,13 @@ words or deletes it (`Makers`, the same as Music Maker's). There is no sign-in:
 - Each maker keeps their newest `max-per-maker` (10) posters, making one more drops their own
   oldest, and may have `max-waiting-per-maker` (2) in line at once (the home network is not held
   to that one). `max-posters` and `max-waiting` are the limits for everyone together.
+- A request from outside without a key is refused a poster (the page always sends one), so every
+  poster made from outside has a maker who can delete it.
+- A key is the browser's own word: a new key for every poster would slip past the limits per
+  maker. So an outside address (the one the proxy saw, the last in `X-Forwarded-For`) starts at
+  most `max-per-address-per-hour` (12) posters in an hour, whatever keys it sends. The count is in
+  memory, so a restart forgets it. At `max-posters` the wall still refuses everyone until
+  someone deletes: no one's poster is dropped to make room for another maker's.
 
 The proxy has to leave `X-Forwarded-For` on what it passes (Apache's `mod_proxy` adds it by
 default): that header is what tells an outside visitor from the home network.
@@ -144,6 +151,7 @@ default): that header is what tells an outside visitor from the home network.
 | `max-posters` | 200 | a new one is refused when this many are kept, for everyone together |
 | `max-waiting` | 10 | how many may wait to be painted |
 | `max-waiting-per-maker` | 2 | how many of those may be one maker's |
+| `max-per-address-per-hour` | 12 | how many posters one outside address may start in an hour, whatever keys it sends |
 | `makers-dir` | `~/ai-env/poster-maker/makers` | who made what (`<id>.json`: the key's hash and the name) |
 | `max-per-maker` | 10 | how many posters one maker keeps |
 | `max-photo-bytes` | 10485760 | the largest photo (also `spring.servlet.multipart.*`) |

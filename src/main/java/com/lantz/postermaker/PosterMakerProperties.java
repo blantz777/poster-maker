@@ -15,6 +15,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxWaiting how many posters may wait to be painted at once
  * @param maxWaitingPerMaker how many of them may be one maker's (the home network is not held to
  *     it)
+ * @param maxPerAddressPerHour how many posters one outside address may start in an hour, whatever
+ *     keys it sends (the home network is not held to it)
  * @param maxPhotoBytes the largest photo taken
  * @param maxPhotoPixels the most pixels (width times height) a photo may declare; read from its
  *     header before anything is decoded
@@ -29,5 +31,6 @@ public record PosterMakerProperties(
     @DefaultValue("200") int maxPosters,
     @DefaultValue("10") int maxWaiting,
     @DefaultValue("2") int maxWaitingPerMaker,
+    @DefaultValue("12") int maxPerAddressPerHour,
     @DefaultValue("10485760") int maxPhotoBytes,
     @DefaultValue("50000000") long maxPhotoPixels) {}

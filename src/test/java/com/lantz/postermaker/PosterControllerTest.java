@@ -43,6 +43,7 @@ class PosterControllerTest {
   private final GuardedFetcher fetcher = mock(GuardedFetcher.class);
   // The home network unless a test says otherwise: it may change anything.
   private final AtomicReference<Makers.Visitor> who = new AtomicReference<>(HOME);
+  private final AtomicReference<String> from = new AtomicReference<>("203.0.113.7");
   private PosterStore store;
   private Makers makers;
   private PosterController controller;
@@ -58,7 +59,8 @@ class PosterControllerTest {
             Pictures.props("http://x", dir.toString()),
             makers,
             fetcher,
-            Clock.fixed(Pictures.NOW, ZoneOffset.UTC));
+            Clock.fixed(Pictures.NOW, ZoneOffset.UTC),
+            from::get);
   }
 
   private static MockMultipartFile photo(final byte[] bytes) {
@@ -345,7 +347,7 @@ class PosterControllerTest {
             jobs,
             store,
             new PosterMakerProperties(
-                "http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 1 << 20, 2_000_000),
+                "http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 3, 1 << 20, 2_000_000),
             makers,
             fetcher);
     // 2,001,000 pixels in a file of a few kilobytes.
@@ -389,13 +391,85 @@ class PosterControllerTest {
   }
 
   @Test
+  void aVisitorWithoutAKeyMakesNothingUnlessFromTheHomeNetwork() throws Exception {
+    who.set(new Makers.Visitor("", "Nobody", false));
+    assertProblem(
+        make(photo(PHOTO), "action", "T"),
+        "This browser didn't say who it is. Please reload the page and try again.");
+    verify(jobs, never()).submit(any(), any(), any());
+    who.set(HOME);
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+  }
+
+  @Test
+  void oneAddressStartsOnlySoManyAnHourWhateverKeysItSends() throws Exception {
+    final AtomicReference<java.time.Instant> now = new AtomicReference<>(Pictures.NOW);
+    final Clock ticking = mock(Clock.class);
+    when(ticking.instant()).thenAnswer(i -> now.get());
+    when(ticking.millis()).thenAnswer(i -> now.get().toEpochMilli());
+    final PosterController limited =
+        new PosterController(
+            jobs,
+            store,
+            Pictures.props("http://x", dir.toString()),
+            makers,
+            fetcher,
+            ticking,
+            from::get);
+    final String tooMany =
+        "That's a lot of pictures from one place. Please try again in an hour or so.";
+    who.set(ANN);
+    // A poster refused for another reason is not counted.
+    assertProblem(start(limited, " "), "Please give the poster a title.");
+    for (int i = 0; i < 3; i++) {
+      assertThat(start(limited, "T").getStatusCode().value()).isEqualTo(202);
+    }
+    assertProblem(start(limited, "T"), tooMany);
+    // Another key from the same address is the same address.
+    who.set(BOB);
+    assertProblem(start(limited, "T"), tooMany);
+    // Another address has its own count, and the home network has none.
+    from.set("198.51.100.9");
+    assertThat(start(limited, "T").getStatusCode().value()).isEqualTo(202);
+    from.set("203.0.113.7");
+    who.set(HOME);
+    assertThat(start(limited, "T").getStatusCode().value()).isEqualTo(202);
+    // An hour on, the address may again.
+    who.set(BOB);
+    now.set(Pictures.NOW.plusSeconds(3601));
+    assertThat(start(limited, "T").getStatusCode().value()).isEqualTo(202);
+    verify(jobs, org.mockito.Mockito.times(6)).submit(any(), any(), any());
+  }
+
+  private ResponseEntity<Map<String, String>> start(final PosterController with, final String title)
+      throws Exception {
+    return with.make(
+        photo(PHOTO), null, "action", null, 1, null, null, null, title, null, null, null, null);
+  }
+
+  @Test
+  void theAddressIsTheOneTheProxySawAndNoneOutsideARequest() {
+    assertThat(PosterController.caller()).isEmpty();
+    final org.springframework.mock.web.MockHttpServletRequest request =
+        new org.springframework.mock.web.MockHttpServletRequest();
+    request.addHeader("X-Forwarded-For", "10.9.9.9, 203.0.113.7");
+    org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+        new org.springframework.web.context.request.ServletRequestAttributes(request));
+    try {
+      assertThat(PosterController.caller()).isEqualTo("203.0.113.7");
+    } finally {
+      org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+    }
+  }
+
+  @Test
   void theLimitIsSaidInMegabytes() throws Exception {
     final PosterController roomy =
         new PosterController(
             jobs,
             store,
             new PosterMakerProperties(
-                "http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 3 << 20, 1_000_000),
+                "http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 3, 3 << 20, 1_000_000),
             makers,
             fetcher);
     assertProblem(

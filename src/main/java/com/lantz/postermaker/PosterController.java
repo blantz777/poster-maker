@@ -1,15 +1,19 @@
 package com.lantz.postermaker;
 
+import com.lantz.appcommons.AddressLimiter;
 import com.lantz.appcommons.GuardedFetcher;
+import com.lantz.appcommons.HomeNetwork;
 import com.lantz.appcommons.Makers;
 import com.lantz.appcommons.Uploads;
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
@@ -25,6 +29,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 
 /** The page's API: the styles on offer, making a poster, the posters made. */
@@ -44,6 +50,8 @@ public class PosterController {
   private final Makers makers;
   private final GuardedFetcher fetcher;
   private final Clock clock;
+  private final AddressLimiter perAddress;
+  private final Supplier<String> address;
 
   @Autowired
   public PosterController(
@@ -52,7 +60,7 @@ public class PosterController {
       final PosterMakerProperties props,
       final Makers makers,
       final GuardedFetcher fetcher) {
-    this(jobs, store, props, makers, fetcher, Clock.systemUTC());
+    this(jobs, store, props, makers, fetcher, Clock.systemUTC(), PosterController::caller);
   }
 
   PosterController(
@@ -61,13 +69,24 @@ public class PosterController {
       final PosterMakerProperties props,
       final Makers makers,
       final GuardedFetcher fetcher,
-      final Clock clock) {
+      final Clock clock,
+      final Supplier<String> address) {
+    this.perAddress =
+        new AddressLimiter(props.maxPerAddressPerHour(), Duration.ofHours(1), clock::millis);
+    this.address = address;
     this.jobs = jobs;
     this.store = store;
     this.props = props;
     this.makers = makers;
     this.fetcher = fetcher;
     this.clock = clock;
+  }
+
+  /** The address the current request came from; empty outside a request. */
+  static String caller() {
+    return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web
+        ? HomeNetwork.address(web.getRequest())
+        : "";
   }
 
   /**
@@ -159,6 +178,11 @@ public class PosterController {
       throws IOException {
     final Optional<Style> chosen = Catalog.style(clean(style, TITLE_MAX));
     if (chosen.isEmpty()) return problem("Please choose a kind of picture.");
+    // Without a key a poster would have no maker: no limit per maker would hold its sender, and
+    // only the home network could ever delete it (#2). The page always sends one.
+    if (!makers.admin() && !makers.keyed()) {
+      return problem("This browser didn't say who it is. Please reload the page and try again.");
+    }
     final Kind kind = Catalog.kind(chosen.get());
     final String pet = clean(animal, TITLE_MAX);
     if (!pet.isEmpty() && !Catalog.ANIMALS.contains(pet)) {
@@ -226,6 +250,12 @@ public class PosterController {
     if (!makers.admin()
         && jobs.unfinished().stream().filter(makers::own).count() >= props.maxWaitingPerMaker()) {
       return problem("Your posters are still being painted. Please wait for one to finish.");
+    }
+    // A key is the browser's own word, so a new key for every poster would slip past the limits
+    // per maker; the address the proxy saw is not the sender's to choose. Counted last, so that a
+    // poster refused for another reason costs nothing.
+    if (!makers.admin() && !perAddress.allow(address.get())) {
+      return problem("That's a lot of pictures from one place. Please try again in an hour or so.");
     }
     // A maker keeps only so many: their oldest make room, never someone else's.
     for (final String old : makers.past(store.all().stream().map(Poster::id).toList())) {
