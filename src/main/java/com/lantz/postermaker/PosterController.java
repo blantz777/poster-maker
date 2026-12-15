@@ -1,6 +1,8 @@
 package com.lantz.postermaker;
 
-import java.io.ByteArrayInputStream;
+import com.lantz.appcommons.GuardedFetcher;
+import com.lantz.appcommons.Makers;
+import com.lantz.appcommons.Uploads;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.LinkedHashMap;
@@ -8,8 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import javax.imageio.ImageIO;
-import javax.imageio.stream.ImageInputStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
@@ -42,7 +42,7 @@ public class PosterController {
   private final PosterStore store;
   private final PosterMakerProperties props;
   private final Makers makers;
-  private final PhotoFetcher fetcher;
+  private final GuardedFetcher fetcher;
   private final Clock clock;
 
   @Autowired
@@ -51,7 +51,7 @@ public class PosterController {
       final PosterStore store,
       final PosterMakerProperties props,
       final Makers makers,
-      final PhotoFetcher fetcher) {
+      final GuardedFetcher fetcher) {
     this(jobs, store, props, makers, fetcher, Clock.systemUTC());
   }
 
@@ -60,7 +60,7 @@ public class PosterController {
       final PosterStore store,
       final PosterMakerProperties props,
       final Makers makers,
-      final PhotoFetcher fetcher,
+      final GuardedFetcher fetcher,
       final Clock clock) {
     this.jobs = jobs;
     this.store = store;
@@ -202,11 +202,11 @@ public class PosterController {
     }
     final byte[] bytes;
     try {
-      bytes = file != null ? file.getBytes() : fetcher.photo(link);
-    } catch (PhotoFetcher.Refused e) {
+      bytes = file != null ? file.getBytes() : fetcher.bytes(link);
+    } catch (GuardedFetcher.Refused e) {
       return problem(String.valueOf(e.getMessage()));
     }
-    if (!picture(bytes)) {
+    if (!Uploads.picture(bytes)) {
       return problem(
           uploaded
               ? "That file isn't a photo this can read. Please use a JPEG or PNG."
@@ -340,13 +340,6 @@ public class PosterController {
     view.put("by", makers.by(poster.id()));
     view.put("mine", makers.may(poster.id()));
     return view;
-  }
-
-  /** Whether Java can read the bytes as a picture; nothing is decoded. */
-  private static boolean picture(final byte[] bytes) throws IOException {
-    try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
-      return ImageIO.getImageReaders(in).hasNext();
-    }
   }
 
   private static ResponseEntity<Map<String, String>> problem(final String sentence) {

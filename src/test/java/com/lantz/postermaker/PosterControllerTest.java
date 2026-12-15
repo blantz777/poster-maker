@@ -8,6 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.lantz.appcommons.GuardedFetcher;
+import com.lantz.appcommons.Makers;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -37,7 +39,7 @@ class PosterControllerTest {
   @TempDir Path makersDir;
 
   private final PosterJobs jobs = mock(PosterJobs.class);
-  private final PhotoFetcher fetcher = mock(PhotoFetcher.class);
+  private final GuardedFetcher fetcher = mock(GuardedFetcher.class);
   // The home network unless a test says otherwise: it may change anything.
   private final AtomicReference<Makers.Visitor> who = new AtomicReference<>(HOME);
   private PosterStore store;
@@ -602,7 +604,7 @@ class PosterControllerTest {
 
   @Test
   void aPhotoMayComeFromALink() throws Exception {
-    when(fetcher.photo("https://example.com/us.png")).thenReturn(PHOTO);
+    when(fetcher.bytes("https://example.com/us.png")).thenReturn(PHOTO);
     assertThat(
             controller
                 .make(
@@ -641,10 +643,10 @@ class PosterControllerTest {
                 .getStatusCode()
                 .value())
         .isEqualTo(202);
-    verify(fetcher, org.mockito.Mockito.times(2)).photo("https://example.com/us.png");
+    verify(fetcher, org.mockito.Mockito.times(2)).bytes("https://example.com/us.png");
 
     // What the link gave isn't a picture.
-    when(fetcher.photo("https://example.com/page")).thenReturn(new byte[] {1, 2, 3});
+    when(fetcher.bytes("https://example.com/page")).thenReturn(new byte[] {1, 2, 3});
     assertProblem(
         controller.make(
             null,
@@ -661,8 +663,8 @@ class PosterControllerTest {
             null),
         "That link isn't a photo this can read. Please use a link to a JPEG or PNG.");
     // The fetcher's own sentence is passed on.
-    when(fetcher.photo("http://10.0.0.1/x"))
-        .thenThrow(new PhotoFetcher.Refused("That link isn’t on the public internet."));
+    when(fetcher.bytes("http://10.0.0.1/x"))
+        .thenThrow(new GuardedFetcher.Refused("That link isn’t on the public internet."));
     assertProblem(
         controller.make(
             null, "http://10.0.0.1/x", "bw", null, null, null, null, null, null, null, null, null),
@@ -708,7 +710,7 @@ class PosterControllerTest {
                 .getStatusCode()
                 .value())
         .isEqualTo(202);
-    verify(fetcher, never()).photo(any());
+    verify(fetcher, never()).bytes(any());
   }
 
   @Test

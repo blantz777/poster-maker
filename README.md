@@ -80,7 +80,7 @@ never written to disk by this app; the router and the art server pass it on in m
 server writes it to a temporary folder for the model and removes it straight after). JPEG and PNG
 are taken, up to 10 MB.
 
-A photo can also be given as a web link (`photoUrl`). `PhotoFetcher` downloads it into memory,
+A photo can also be given as a web link (`photoUrl`). app-commons' `GuardedFetcher` downloads it into memory,
 with the same size limit, and only from the public internet: an `http` or `https` link whose host
 resolves to nothing on this machine or a private network, with every redirect (at most three)
 checked the same way, since the page is open to anyone.
@@ -156,11 +156,11 @@ src/main/java/com/lantz/postermaker/
   Effects               black and white, negative, puzzle: made from the photo itself
   Montage               a strip or a sheet of ages from several paintings, and their words
   ColourByNumber        a page to colour by number, and its answer, from a flat painting
-  PhotoFetcher          a photo from a web link, public addresses only
   ArtClient             the router's /v1/images/art
   Lettering             the words, drawn on the painted picture
   PosterJobs            the line: paint, letter, keep
-  Makers                who made each poster: only its maker changes or deletes it
+  Shared                beans from com.lantz:app-commons: Makers (who made each poster) and the
+                        GuardedFetcher (a photo from a web link, public addresses only)
   PosterStore, Poster   posters on disk
   PosterController      the API
   ColourController      the answer to a page to colour
