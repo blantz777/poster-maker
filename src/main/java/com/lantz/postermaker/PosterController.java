@@ -201,7 +201,7 @@ public class PosterController {
     final Optional<Style> chosen = Catalog.style(clean(style, TITLE_MAX));
     if (chosen.isEmpty()) return problem("Please choose a kind of picture.");
     // Without a key a poster would have no maker: no limit per maker would hold its sender, and
-    // only the home network could ever delete it (#2). The page always sends one.
+    // only the owner could ever delete it (#2). The page always sends one.
     if (!makers.admin() && !makers.keyed()) {
       return problem("This browser didn't say who it is. Please reload the page and try again.");
     }
@@ -353,7 +353,7 @@ public class PosterController {
 
   /**
    * The wall: the posters made so far, newest first. One kept off the wall is listed to its maker
-   * and the home network only; its own address still answers anyone who was given it.
+   * and the owner only; its own address still answers anyone who was given it.
    */
   @GetMapping("/posters")
   public List<Map<String, Object>> posters() {
@@ -380,7 +380,7 @@ public class PosterController {
 
   /**
    * Changes a finished poster's words and letters them again on the same picture. Its maker and the
-   * home network may; anyone else gets 403.
+   * owner may; anyone else gets 403.
    */
   @PutMapping("/posters/{id}/words")
   public ResponseEntity<Map<String, Object>> reword(
@@ -404,7 +404,7 @@ public class PosterController {
     return ResponseEntity.ok(view(changed));
   }
 
-  /** Removes a poster. Its maker and the home network may; anyone else gets 403. */
+  /** Removes a poster. Its maker and the owner may; anyone else gets 403. */
   @DeleteMapping("/posters/{id}")
   public ResponseEntity<Void> delete(@PathVariable final String id) throws IOException {
     if (store.find(id).isEmpty()) return ResponseEntity.notFound().build();

@@ -393,7 +393,7 @@ function show(poster) {
   el('words-credit').value = poster.credit
   el('btn-words').disabled = false
   el('btn-words').textContent = 'Change the words'
-  // Only its maker (or the home network) changes or deletes a poster; everyone may download it.
+  // Only its maker (or the owner) changes or deletes a poster; everyone may download it.
   el('words-form').classList.toggle('hidden', !poster.mine)
   el('btn-delete').classList.toggle('hidden', !poster.mine)
   el('poster-by').textContent = poster.by ? `Made by ${poster.by}` : ''

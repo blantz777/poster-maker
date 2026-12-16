@@ -95,7 +95,7 @@ that picture is the photo itself with the effect on it.
 
 Every picture is on the wall, with its likeness and words, for anyone who opens the page; the page
 says so beside the photo. A maker can keep one off the wall (`unlisted`, a box in the last step):
-it is then listed to its maker and the home network only. Its own address still answers anyone
+it is then listed to its maker and the owner only. Its own address still answers anyone
 (`GET /api/posters/{id}` and its image), so its maker can pass on a link to it: the page opens
 `?poster=<id>` on that picture, and every picture shows its link.
 
@@ -109,14 +109,16 @@ words or deletes it (`Makers`, the same as Music Maker's). There is no sign-in:
   (`X-Maker-Name`, shown as "by ..."), in `poster-maker.makers-dir`.
 - The lists say which posters are the visitor's (`mine`); the page shows the words form and
   Delete only for those. The server answers 403 to anyone else.
-- A request that did not come through the reverse proxy (no `X-Forwarded-For`) is from the home
-  network and may change anything, including posters made before there were makers. To manage the
-  wall, open the page on defiant directly, not through `www.blantz.net`.
+- A request from defiant itself (not through the reverse proxy, and not from another machine on
+  the home network) is the owner's and may change anything, including posters made before there
+  were makers. To manage the wall, open the page in a browser on defiant, or through a tunnel to
+  it (`ssh -L 8087:localhost:8087 defiant`, then `http://localhost:8087/`). Every other machine at
+  home is an ordinary visitor (cluster-build#44).
 - A key lives in one browser: another device or a private window is another maker.
 - Each maker keeps their newest `max-per-maker` (10) posters, making one more drops their own
-  oldest, and may have `max-waiting-per-maker` (2) in line at once (the home network is not held
+  oldest, and may have `max-waiting-per-maker` (2) in line at once (the owner is not held
   to that one). `max-posters` and `max-waiting` are the limits for everyone together.
-- A request from outside without a key is refused a poster (the page always sends one), so every
+- A request without a key, other than the owner's, is refused a poster (the page always sends one), so every
   poster made from outside has a maker who can delete it.
 - A key is the browser's own word: a new key for every poster would slip past the limits per
   maker. So an outside address (the one the proxy saw, the last in `X-Forwarded-For`) starts at
@@ -126,7 +128,7 @@ words or deletes it (`Makers`, the same as Music Maker's). There is no sign-in:
   under a day old, is dropped to make room for another maker's.
 
 The proxy has to leave `X-Forwarded-For` on what it passes (Apache's `mod_proxy` adds it by
-default): that header is what tells an outside visitor from the home network.
+default): its last entry is the visitor's address, which the limit per address counts by.
 
 ## Open for demonstrations
 
@@ -162,8 +164,8 @@ None of this applies to the home network, and what is made there (and everything
 | `GET /api/posters` | the wall: the posters made, newest first, each with `by`, `mine` and `unlisted`; one kept off the wall is listed to its maker and the home network only |
 | `GET /api/posters/{id}/image` | the poster, PNG |
 | `GET /api/posters/{id}/answer` | a page to colour by number, coloured in, PNG; 404 for any other kind |
-| `PUT /api/posters/{id}/words` | `{title, tagline?, credit?}`: letters the same picture again; 403 unless its maker or the home network |
-| `DELETE /api/posters/{id}` | removes it; 403 unless its maker or the home network |
+| `PUT /api/posters/{id}/words` | `{title, tagline?, credit?}`: letters the same picture again; 403 unless its maker or the owner |
+| `DELETE /api/posters/{id}` | removes it; 403 unless its maker or the owner |
 
 ## Settings (`poster-maker.*`)
 

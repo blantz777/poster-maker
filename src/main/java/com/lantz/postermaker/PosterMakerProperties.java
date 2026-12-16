@@ -13,10 +13,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param postersDir where finished posters are kept
  * @param maxPosters how many posters are kept, for everyone together, before a new one is refused
  * @param maxWaiting how many posters may wait to be painted at once
- * @param maxWaitingPerMaker how many of them may be one maker's (the home network is not held to
- *     it)
+ * @param maxWaitingPerMaker how many of them may be one maker's (the owner is not held to it)
  * @param maxPerAddressPerHour how many posters one outside address may start in an hour, whatever
- *     keys it sends (the home network is not held to it)
+ *     keys it sends (the owner is not held to it)
  * @param maxPhotoBytes the largest photo taken
  * @param maxPhotoPixels the most pixels (width times height) a photo may declare; read from its
  *     header before anything is decoded

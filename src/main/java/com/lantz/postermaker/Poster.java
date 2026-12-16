@@ -20,8 +20,8 @@ import org.jspecify.annotations.Nullable;
  * @param age the age the people were to be shown at, for the kind "another age"; 0 otherwise
  * @param about what the maker asked the picture to bring out; empty for nothing
  * @param created when it was asked for
- * @param unlisted whether its maker kept it off the wall: listed to its maker and the home network
- *     only, though anyone given its link can open it; false for a poster kept before this was asked
+ * @param unlisted whether its maker kept it off the wall: listed to its maker and the owner only,
+ *     though anyone given its link can open it; false for a poster kept before this was asked
  */
 public record Poster(
     String id,
