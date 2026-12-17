@@ -287,4 +287,24 @@ class PosterJobsTest {
     assertThat(jobs.get(Pictures.ID))
         .contains(new PosterJobs.Job(PosterJobs.Stage.FAILED, PosterJobs.FAILED));
   }
+
+  @Test
+  void postersArePaintedOnAThreadOfTheirOwn() throws Exception {
+    final java.util.concurrent.CompletableFuture<String> painter =
+        new java.util.concurrent.CompletableFuture<>();
+    when(art.paint(any(), any(), anyBoolean()))
+        .thenAnswer(
+            call -> {
+              painter.complete(Thread.currentThread().getName());
+              return ART;
+            });
+    final PosterJobs jobs = new PosterJobs(art, new PosterStore(dir));
+    try {
+      jobs.submit(Pictures.poster("T", "", ""), style, PHOTO);
+      assertThat(painter.get(20, java.util.concurrent.TimeUnit.SECONDS))
+          .isEqualTo("poster-painter");
+    } finally {
+      jobs.stop();
+    }
+  }
 }

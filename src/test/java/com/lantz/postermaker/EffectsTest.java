@@ -475,4 +475,14 @@ class EffectsTest {
     final byte[] cut = java.util.Arrays.copyOf(file(plain(8, 8, 0), "png"), 30);
     assertThatThrownBy(() -> Effects.load(cut, 100)).isInstanceOf(IOException.class);
   }
+
+  @Test
+  void onlyAnApp1SegmentIsReadForTheOrientation() throws IOException {
+    final byte[] jpeg = file(halves(), "jpg");
+    // The same bytes under a comment's marker are a comment that happens to say "Exif".
+    final byte[] comment = exif(true, 6);
+    comment[1] = (byte) 0xFE;
+    assertThat(Effects.orientation(with(jpeg, comment, 2))).isEqualTo(1);
+    assertThat(Effects.orientation(with(jpeg, exif(true, 6), 2))).isEqualTo(6);
+  }
 }

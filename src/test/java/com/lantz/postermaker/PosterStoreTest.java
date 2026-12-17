@@ -132,4 +132,24 @@ class PosterStoreTest {
     assertThat(kept.pet()).isEmpty();
     assertThat(Pictures.poster("New", "", "").pet()).isEmpty();
   }
+
+  @Test
+  void anIdThatIsAPathFindsNothingEvenWhereAPosterIs() throws IOException {
+    // A poster kept by another store, in a folder beside this store's.
+    new PosterStore(dir.resolve("other"))
+        .save(Pictures.poster("T", "", ""), new byte[] {1}, new byte[] {2});
+    Files.createDirectories(dir.resolve("posters"));
+    final String outside = "../other/" + Pictures.ID;
+    assertThat(dir.resolve("posters").resolve(outside).resolve("poster.json")).exists();
+    assertThat(store().find(outside)).isEmpty();
+    assertThat(store().art(outside)).isEmpty();
+  }
+
+  @Test
+  void aPictureWithoutItsWordsIsNotAPoster() throws IOException {
+    store().save(Pictures.poster("T", "", ""), new byte[] {1}, new byte[] {2});
+    Files.delete(dir.resolve("posters").resolve(Pictures.ID).resolve("poster.json"));
+    assertThat(store().art(Pictures.ID)).isEmpty();
+    assertThat(store().sheet(Pictures.ID)).isEmpty();
+  }
 }

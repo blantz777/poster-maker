@@ -193,4 +193,37 @@ class LetteringTest {
       assertThat(sheet.getRGB(W - 3, y) & 0xFFFFFF).isNotEqualTo(0xFFFFFF);
     }
   }
+
+  @Test
+  void aTitleIsSetInCapitalsOnlyWhereTheStyleAsksForThem() throws IOException {
+    final Style asIs = Catalog.styles().stream().filter(s -> !s.upper()).findFirst().orElseThrow();
+    final Style capitals = Catalog.styles().stream().filter(Style::upper).findFirst().orElseThrow();
+    final byte[] art = Pictures.png(400, 600);
+    assertThat(Lettering.letter(art, asIs, Pictures.poster("quiet", "", "")))
+        .isNotEqualTo(Lettering.letter(art, asIs, Pictures.poster("QUIET", "", "")));
+    assertThat(Lettering.letter(art, capitals, Pictures.poster("quiet", "", "")))
+        .isEqualTo(Lettering.letter(art, capitals, Pictures.poster("QUIET", "", "")));
+  }
+
+  @Test
+  void anItalicStyleSlantsItsTitle() throws IOException {
+    final Style s = Catalog.style("action").orElseThrow();
+    final Style other =
+        new Style(
+            s.id(),
+            s.label(),
+            s.emoji(),
+            s.kind(),
+            s.place(),
+            s.clothes(),
+            s.drawn(),
+            s.font(),
+            !s.italic(),
+            s.upper(),
+            s.color(),
+            s.titleBelow());
+    final byte[] art = Pictures.png(400, 600);
+    final Poster poster = Pictures.poster("Slanted", "", "");
+    assertThat(Lettering.letter(art, s, poster)).isNotEqualTo(Lettering.letter(art, other, poster));
+  }
 }

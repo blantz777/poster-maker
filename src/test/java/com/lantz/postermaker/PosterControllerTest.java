@@ -1152,4 +1152,82 @@ class PosterControllerTest {
     controller = behind(gate(5, 4, true, null));
     assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
   }
+
+  @Test
+  void onAFullWallOneSparePictureIsEnoughForOneNewOne() throws Exception {
+    // Room for three. Bob made three from outside: two within the day, one long before.
+    final String older = "3f8fad5b-d9cb-469f-a165-70867728950e";
+    final String[] ids = {
+      "1f8fad5b-d9cb-469f-a165-70867728950e", "2f8fad5b-d9cb-469f-a165-70867728950e", older
+    };
+    final long[] hours = {1, 2, 50};
+    who.set(BOB);
+    for (int i = 0; i < 3; i++) {
+      store.save(
+          new Poster(
+              ids[i],
+              "action",
+              "T",
+              "",
+              "",
+              1,
+              "",
+              0,
+              false,
+              0,
+              "",
+              Pictures.NOW.minusSeconds(hours[i] * 3600)),
+          ART,
+          ART);
+      makers.claim(ids[i]);
+    }
+    who.set(ANN);
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+    assertThat(store.find(older)).isEmpty();
+    assertThat(store.all()).hasSize(2);
+  }
+
+  @Test
+  void aDayThatRanOutWhileTheVisitorWasAskingRefusesThePicture() throws Exception {
+    final DemoGate gate = mock(DemoGate.class);
+    when(gate.take()).thenReturn("No more today.");
+    final PosterController late =
+        new PosterController(
+            jobs,
+            store,
+            Pictures.props("http://x", dir.toString()),
+            makers,
+            fetcher,
+            Pictures.shelf(store, makers),
+            gate,
+            Clock.fixed(Pictures.NOW, ZoneOffset.UTC),
+            from::get);
+    who.set(ANN);
+    assertProblem(
+        late.make(
+            photo(PHOTO), null, "action", null, 2, null, null, null, "T", null, null, null, null),
+        "No more today.");
+    verify(jobs, org.mockito.Mockito.never()).submit(any(), any(), any());
+    // From home nothing is taken from the day.
+    who.set(HOME);
+    assertThat(
+            late.make(
+                    photo(PHOTO),
+                    null,
+                    "action",
+                    null,
+                    2,
+                    null,
+                    null,
+                    null,
+                    "T",
+                    null,
+                    null,
+                    null,
+                    null)
+                .getStatusCode()
+                .value())
+        .isEqualTo(202);
+    verify(gate, org.mockito.Mockito.times(1)).take();
+  }
 }

@@ -34,4 +34,11 @@ class SharedTest {
       ImageIO.setUseCache(before);
     }
   }
+
+  @Test
+  void theMakersAndTheFetcherAreMade() {
+    final Shared shared = new Shared();
+    assertThat(shared.makers(dir.resolve("makers").toString(), 3)).isNotNull();
+    assertThat(shared.fetcher(Pictures.props("http://x", dir.toString()))).isNotNull();
+  }
 }
