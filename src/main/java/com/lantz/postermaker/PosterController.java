@@ -49,6 +49,8 @@ public class PosterController {
   private final PosterMakerProperties props;
   private final Makers makers;
   private final GuardedFetcher fetcher;
+  private final Shelf shelf;
+  private final DemoGate demo;
   private final Clock clock;
   private final AddressLimiter perAddress;
   private final Supplier<String> address;
@@ -59,8 +61,19 @@ public class PosterController {
       final PosterStore store,
       final PosterMakerProperties props,
       final Makers makers,
-      final GuardedFetcher fetcher) {
-    this(jobs, store, props, makers, fetcher, Clock.systemUTC(), PosterController::caller);
+      final GuardedFetcher fetcher,
+      final Shelf shelf,
+      final DemoGate demo) {
+    this(
+        jobs,
+        store,
+        props,
+        makers,
+        fetcher,
+        shelf,
+        demo,
+        Clock.systemUTC(),
+        PosterController::caller);
   }
 
   PosterController(
@@ -69,6 +82,8 @@ public class PosterController {
       final PosterMakerProperties props,
       final Makers makers,
       final GuardedFetcher fetcher,
+      final Shelf shelf,
+      final DemoGate demo,
       final Clock clock,
       final Supplier<String> address) {
     this.perAddress =
@@ -79,6 +94,8 @@ public class PosterController {
     this.props = props;
     this.makers = makers;
     this.fetcher = fetcher;
+    this.shelf = shelf;
+    this.demo = demo;
     this.clock = clock;
   }
 
@@ -138,6 +155,11 @@ public class PosterController {
             Catalog.NOW_MAX,
             "photoBytes",
             props.maxPhotoBytes()));
+    // A visitor from outside is told how long what they make is kept; at home it is kept.
+    if (makers.visiting()) {
+      view.put("keeping", Map.of("hours", shelf.safeHours()));
+      view.put("demo", demo.view());
+    }
     return view;
   }
 
@@ -183,6 +205,9 @@ public class PosterController {
     if (!makers.admin() && !makers.keyed()) {
       return problem("This browser didn't say who it is. Please reload the page and try again.");
     }
+    // From outside, only through the demo address, and only while the day has some left.
+    final String closed = makers.visiting() ? demo.refusal() : null;
+    if (closed != null) return problem(closed);
     final Kind kind = Catalog.kind(chosen.get());
     final String pet = clean(animal, TITLE_MAX);
     if (!pet.isEmpty() && !Catalog.ANIMALS.contains(pet)) {
@@ -254,17 +279,27 @@ public class PosterController {
     // A key is the browser's own word, so a new key for every poster would slip past the limits
     // per maker; the address the proxy saw is not the sender's to choose. Counted last, so that a
     // poster refused for another reason costs nothing.
+    // The browser's moment of work is used up only once nothing above refuses.
+    final String unproved = makers.visiting() ? demo.proved() : null;
+    if (unproved != null) return problem(unproved);
     if (!makers.admin() && !perAddress.allow(address.get())) {
       return problem("That's a lot of pictures from one place. Please try again in an hour or so.");
     }
     // A maker keeps only so many: their oldest make room, never someone else's.
     for (final String old : makers.past(store.all().stream().map(Poster::id).toList())) {
-      store.delete(old);
-      makers.forget(old);
+      shelf.drop(old);
     }
-    if (store.all().size() >= props.maxPosters()) {
-      return problem("The poster wall is full. Please try again another day.");
+    // Past that, an outside picture past its guaranteed time gives way when the wall is full.
+    final int over = store.all().size() - props.maxPosters() + 1;
+    if (over > 0) {
+      final List<String> spare = shelf.spare();
+      if (spare.size() < over) {
+        return problem("The poster wall is full. Please try again another day.");
+      }
+      for (final String old : spare.subList(0, over)) shelf.drop(old);
     }
+    final String spent = makers.visiting() ? demo.take() : null;
+    if (spent != null) return problem(spent);
     final Poster poster =
         new Poster(
             UUID.randomUUID().toString(),
@@ -283,6 +318,16 @@ public class PosterController {
     makers.claim(poster.id());
     jobs.submit(poster, chosen.get(), bytes);
     return ResponseEntity.accepted().body(Map.of("id", poster.id()));
+  }
+
+  /**
+   * A challenge the page answers before it starts a picture from outside.
+   *
+   * @return the challenge and how much work its answer takes
+   */
+  @GetMapping("/proof")
+  public Map<String, Object> proof() {
+    return demo.challenge();
   }
 
   /**
@@ -364,8 +409,7 @@ public class PosterController {
   public ResponseEntity<Void> delete(@PathVariable final String id) throws IOException {
     if (store.find(id).isEmpty()) return ResponseEntity.notFound().build();
     if (!makers.may(id)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-    store.delete(id);
-    makers.forget(id);
+    shelf.drop(id);
     return ResponseEntity.noContent().build();
   }
 

@@ -59,6 +59,8 @@ class PosterControllerTest {
             Pictures.props("http://x", dir.toString()),
             makers,
             fetcher,
+            Pictures.shelf(store, makers),
+            Pictures.demo(),
             Clock.fixed(Pictures.NOW, ZoneOffset.UTC),
             from::get);
   }
@@ -102,6 +104,15 @@ class PosterControllerTest {
   void offersTheStylesAndLimits() {
     final Map<String, Object> choices = controller.choices();
     assertThat(choices).containsOnlyKeys("kinds", "styles", "limits");
+    // A visitor from outside is also told how long what they make is kept.
+    who.set(ANN);
+    assertThat(controller.choices())
+        .containsOnlyKeys("kinds", "styles", "limits", "keeping", "demo");
+    assertThat(controller.choices().get("keeping")).isEqualTo(Map.of("hours", 24));
+    assertThat(controller.choices().get("demo"))
+        .isEqualTo(Map.of("open", true, "link", "../demo/posters/", "left", Integer.MAX_VALUE));
+    assertThat(controller.proof()).containsOnlyKeys("challenge", "bits").containsEntry("bits", 0);
+    who.set(HOME);
     assertThat((List<Object>) choices.get("kinds"))
         .hasSize(13)
         .startsWith(
@@ -172,7 +183,13 @@ class PosterControllerTest {
   void theRealClockStampsAPoster() throws Exception {
     final PosterController real =
         new PosterController(
-            jobs, store, Pictures.props("http://x", dir.toString()), makers, fetcher);
+            jobs,
+            store,
+            Pictures.props("http://x", dir.toString()),
+            makers,
+            fetcher,
+            Pictures.shelf(store, makers),
+            Pictures.demo());
     assertThat(
             real.make(
                     photo(PHOTO),
@@ -349,7 +366,9 @@ class PosterControllerTest {
             new PosterMakerProperties(
                 "http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 3, 1 << 20, 2_000_000),
             makers,
-            fetcher);
+            fetcher,
+            Pictures.shelf(store, makers),
+            Pictures.demo());
     // 2,001,000 pixels in a file of a few kilobytes.
     final ResponseEntity<Map<String, String>> big =
         strict.make(
@@ -414,6 +433,8 @@ class PosterControllerTest {
             Pictures.props("http://x", dir.toString()),
             makers,
             fetcher,
+            Pictures.shelf(store, makers),
+            Pictures.demo(),
             ticking,
             from::get);
     final String tooMany =
@@ -471,7 +492,9 @@ class PosterControllerTest {
             new PosterMakerProperties(
                 "http://x", 5, 320, 480, dir.toString(), 3, 2, 1, 3, 3 << 20, 1_000_000),
             makers,
-            fetcher);
+            fetcher,
+            Pictures.shelf(store, makers),
+            Pictures.demo());
     assertProblem(
         roomy.make(
             photo(new byte[(3 << 20) + 1]),
@@ -987,5 +1010,146 @@ class PosterControllerTest {
     store.save(
         new Poster(odd, "opera", "T", "", "", 1, "", 0, false, 0, "", Pictures.NOW), ART, ART);
     assertThat(controller.poster(odd).getBody()).containsEntry("label", "");
+  }
+
+  @Test
+  void onAFullWallAnOutsidePicturePastItsDayGivesWayOldestFirst() throws Exception {
+    // Room for three. Bob made three from outside: one an hour ago, two more than a day ago.
+    final String fresh = "1f8fad5b-d9cb-469f-a165-70867728950e";
+    final String day = "2f8fad5b-d9cb-469f-a165-70867728950e";
+    final String older = "3f8fad5b-d9cb-469f-a165-70867728950e";
+    final long[] hours = {1, 25, 50};
+    final String[] ids = {fresh, day, older};
+    who.set(BOB);
+    for (int i = 0; i < 3; i++) {
+      store.save(
+          new Poster(
+              ids[i],
+              "action",
+              "T",
+              "",
+              "",
+              1,
+              "",
+              0,
+              false,
+              0,
+              "",
+              Pictures.NOW.minusSeconds(hours[i] * 3600)),
+          ART,
+          ART);
+      makers.claim(ids[i]);
+    }
+    // Ann's new one takes the place of the oldest, and only of that one.
+    who.set(ANN);
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+    assertThat(store.find(older)).isEmpty();
+    assertThat(store.find(day)).isPresent();
+    assertThat(store.find(fresh)).isPresent();
+    who.set(BOB);
+    assertThat(makers.own(older)).isFalse();
+    assertThat(makers.own(day)).isTrue();
+  }
+
+  @Test
+  void aWallFullOfHomeAndNewPicturesStaysFull() throws Exception {
+    who.set(BOB);
+    keep("1f8fad5b-d9cb-469f-a165-70867728950e", "One");
+    makers.claim("1f8fad5b-d9cb-469f-a165-70867728950e");
+    // The other two were made at home, long ago.
+    for (final String id :
+        List.of("2f8fad5b-d9cb-469f-a165-70867728950e", "3f8fad5b-d9cb-469f-a165-70867728950e")) {
+      store.save(
+          new Poster(
+              id,
+              "action",
+              "T",
+              "",
+              "",
+              1,
+              "",
+              0,
+              false,
+              0,
+              "",
+              Pictures.NOW.minusSeconds(900_000)),
+          ART,
+          ART);
+    }
+    who.set(ANN);
+    assertProblem(
+        make(photo(PHOTO), "action", "T"),
+        "The poster wall is full. Please try again another day.");
+    assertThat(store.all()).hasSize(3);
+  }
+
+  /** A controller behind a demo gate of the test's own. */
+  private PosterController behind(final DemoGate gate) {
+    return new PosterController(
+        jobs,
+        store,
+        Pictures.props("http://x", dir.toString()),
+        makers,
+        fetcher,
+        Pictures.shelf(store, makers),
+        gate,
+        Clock.fixed(Pictures.NOW, ZoneOffset.UTC),
+        from::get);
+  }
+
+  private static DemoGate gate(
+      final int perDay, final int bits, final boolean marked, final String answer) {
+    return new DemoGate(
+        new DemoUse(perDay, bits, "../demo/posters/"),
+        new com.lantz.appcommons.DailyBudget(null, perDay, Clock.systemUTC()),
+        new com.lantz.appcommons.ProofOfWork(
+            bits, java.time.Duration.ofMinutes(10), Clock.systemUTC()),
+        () -> marked,
+        () -> answer);
+  }
+
+  @Test
+  void fromOutsideAPictureIsMadeOnlyThroughTheDemoAddress() throws Exception {
+    controller = behind(gate(5, 0, false, null));
+    who.set(ANN);
+    assertProblem(make(photo(PHOTO), "action", "T"), DemoGate.DEMO_ONLY);
+    // The home network makes one wherever it asks.
+    who.set(HOME);
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+  }
+
+  @Test
+  void allVisitorsFromOutsideTogetherMakeOnlySoManyADay() throws Exception {
+    controller = behind(gate(2, 0, true, null));
+    who.set(ANN);
+    // One refused for another reason takes nothing from the day.
+    assertProblem(
+        make(photo(new byte[] {1, 2, 3}), "action", "T"),
+        "That file isn't a photo this can read. Please use a JPEG or PNG.");
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+    who.set(BOB);
+    from.set("198.51.100.9");
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+    from.set("192.0.2.1");
+    assertProblem(make(photo(PHOTO), "action", "T"), DemoGate.TODAY);
+    who.set(HOME);
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+  }
+
+  @Test
+  void aPictureFromOutsideCostsTheBrowserAMomentOfWork() throws Exception {
+    controller = behind(gate(5, 4, true, "not-an-answer"));
+    who.set(ANN);
+    assertProblem(make(photo(PHOTO), "action", "T"), DemoGate.NO_PROOF);
+    // Refused before the address's share is counted: with work asked for none, the three an
+    // hour are all still there.
+    controller = behind(gate(5, 0, true, null));
+    for (int i = 0; i < 3; i++) {
+      when(jobs.unfinished()).thenReturn(List.of());
+      assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+    }
+    who.set(HOME);
+    controller = behind(gate(5, 4, true, null));
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
   }
 }

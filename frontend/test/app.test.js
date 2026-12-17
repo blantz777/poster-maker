@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { $, boot, calls, choosePhoto, flush, make, pick, reply, submit, text, type, visible } from './helpers.js'
+import { $, CHOICES, boot, calls, choosePhoto, flush, make, pick, reply, submit, text, type, visible } from './helpers.js'
 
 const DONE = { id: 'p1', stage: 'DONE', style: 'action', title: 'The Last Gardener', tagline: 'She finishes.', credit: 'A film', created: '2026-12-13T12:00:00Z', by: '', mine: true }
 const KEPT = [
@@ -22,6 +22,47 @@ afterEach(() => {
 })
 
 describe('the form', () => {
+  it('only shows the wall at the plain address from outside, and points to the demo page', async () => {
+    await boot()
+    expect(document.body.classList.contains('view-only')).toBe(false)
+    expect(document.querySelector('.demo-note')).toBeNull()
+    await boot({ 'GET /api/choices': reply({ ...CHOICES, demo: { open: false, link: '../demo/posters/', left: 5 } }) })
+    expect(document.body.classList.contains('view-only')).toBe(true)
+    const note = document.querySelector('#panel-form > .demo-note')
+    expect(note.textContent).toBe('Everything on the wall is yours to look at. To make a picture yourself, open the demo.')
+    expect(note.querySelector('a').getAttribute('href')).toBe('../demo/posters/')
+    document.body.classList.remove('view-only')
+  })
+
+  it('says so on the demo page when the day’s share is used up', async () => {
+    await boot({ 'GET /api/choices': reply({ ...CHOICES, demo: { open: true, link: '../demo/posters/', left: 3 } }) })
+    expect(document.querySelector('.demo-note')).toBeNull()
+    await boot({ 'GET /api/choices': reply({ ...CHOICES, demo: { open: true, link: '../demo/posters/', left: 0 } }) })
+    expect(document.body.classList.contains('view-only')).toBe(false)
+    expect(document.querySelector('.demo-note').textContent)
+      .toBe('The demo has made all it makes today. Please come back tomorrow.')
+  })
+
+  it('finds a number whose hash starts with as many zero bits as asked', async () => {
+    const { app } = await boot()
+    const answer = await app.solve('abc.123.sig', 9)
+    expect(answer).toMatch(/^abc\.123\.sig:\d+$/)
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(answer)))
+    expect(hash[0]).toBe(0)
+    expect(hash[1]).toBeLessThan(128)
+    expect(await app.solve('x', 0)).toBe('x:0')
+  })
+
+  it('tells a visitor from outside how long things are kept, and nobody at home', async () => {
+    await boot()
+    expect(document.querySelectorAll('.keeping').length).toBe(0)
+    await boot({ 'GET /api/choices': reply({ ...CHOICES, keeping: { hours: 24 } }) })
+    const notes = [...document.querySelectorAll('.keeping')]
+    expect(notes.map(n => n.parentElement.id)).toEqual(['panel-form', 'panel-poster'])
+    expect(notes[1].textContent).toBe('Poster Maker is here to try out. What you make is kept for at least ' +
+      '24 hours and may be removed after that. Until it is deleted, anyone can see it.')
+  })
+
   it('offers the styles and the field limits', async () => {
     await boot()
     expect(visible('panel-form')).toBe(true)
@@ -417,6 +458,25 @@ describe('the maker', () => {
 })
 
 describe('making a poster', () => {
+  it('does a moment of work first when asked from outside, and says so when it can’t', async () => {
+    const { fetchMock } = await boot({
+      'GET /api/choices': reply({ ...CHOICES, demo: { open: true, link: '../demo/posters/', left: 3 } }),
+      'GET /api/proof': [reply({ challenge: 'abc.123.sig', bits: 5 }), reply({}, { status: 500 })],
+      'POST /api/posters': reply({ error: 'No.' }, { status: 400 }),
+    })
+    fill()
+    submit('poster-form')
+    await vi.waitFor(() => expect(calls(fetchMock, 'POST', '/api/posters').length).toBe(1))
+    expect(calls(fetchMock, 'POST', '/api/posters')[0][1].headers['X-Proof']).toMatch(/^abc\.123\.sig:\d+$/)
+    await flush()
+    // The next time no challenge can be had: nothing is sent, and the page says why.
+    submit('poster-form')
+    await vi.waitFor(() => expect(calls(fetchMock, 'GET', '/api/proof').length).toBe(2))
+    await flush()
+    expect(calls(fetchMock, 'POST', '/api/posters').length).toBe(1)
+    expect(document.body.textContent).toContain('The Poster Maker isn’t answering. Please try again in a minute.')
+  })
+
   it('sends the photo and words, waits, and shows the poster', async () => {
     const { fetchMock } = await boot({
       'POST /api/posters': reply({ id: 'p1' }, { status: 202 }),

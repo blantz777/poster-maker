@@ -42,6 +42,23 @@ final class Pictures {
     return new Poster(ID, "action", title, tagline, credit, 1, "", 0, false, 0, "", NOW);
   }
 
+  /** A shelf that keeps an outside picture a day for sure and a week at most, read at NOW. */
+  static Shelf shelf(final PosterStore store, final com.lantz.appcommons.Makers makers) {
+    return new Shelf(
+        store, makers, new Keep(24, 7), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+  }
+
+  /** A demo gate that is open: on the demo address, no end to the day, no work asked for. */
+  static DemoGate demo() {
+    return new DemoGate(
+        new DemoUse(Integer.MAX_VALUE, 0, "../demo/posters/"),
+        new com.lantz.appcommons.DailyBudget(null, Integer.MAX_VALUE, java.time.Clock.systemUTC()),
+        new com.lantz.appcommons.ProofOfWork(
+            0, java.time.Duration.ofMinutes(10), java.time.Clock.systemUTC()),
+        () -> true,
+        () -> null);
+  }
+
   static PosterMakerProperties props(final String url, final String dir) {
     return new PosterMakerProperties(url, 5, 320, 480, dir, 3, 2, 1, 3, 4096, 1_000_000);
   }

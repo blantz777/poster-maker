@@ -59,6 +59,63 @@ function setMakerName(name) {
   try { localStorage.setItem(MAKER_NAME, name) } catch { /* then it is asked again next time */ }
 }
 
+let demo = null
+
+/**
+ * What a visitor from outside is told about making things (`given` is /api/choices' {open, link,
+ * left}; at home there is none). At the plain address nothing is made: the page only shows the
+ * wall, and points to the demo page. On the demo page it says so when the day's share is used up.
+ */
+function visiting(given) {
+  demo = given || null
+  if (!demo || (demo.open && demo.left > 0)) return
+  const note = document.createElement('div')
+  note.className = 'hint demo-note'
+  if (demo.open) note.textContent = 'The demo has made all it makes today. Please come back tomorrow.'
+  else {
+    document.body.classList.add('view-only')
+    note.textContent = 'Everything on the wall is yours to look at. To make a picture yourself, '
+    const link = document.createElement('a')
+    link.href = demo.link
+    link.textContent = 'open the demo'
+    note.append(link, '.')
+  }
+  el('panel-form').prepend(note)
+}
+
+/** How many zero bits a hash starts with. */
+function zeroBits(hash) {
+  let zeros = 0
+  for (const b of hash) {
+    if (b !== 0) return zeros + Math.clz32(b) - 24
+    zeros += 8
+  }
+  return zeros
+}
+
+/** The work the server asks for: a number whose hash with the challenge starts with `bits` zero bits. */
+export async function solve(challenge, bits) {
+  const text = new TextEncoder()
+  for (let n = 0; ; n++) {
+    const answer = `${challenge}:${n}`
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', text.encode(answer)))
+    if (zeroBits(hash) >= bits) return answer
+  }
+}
+
+/**
+ * `headers` with the answer to a fresh challenge, for the request that starts a picture from
+ * outside: a moment of work, so that a script can't start them as fast as it can ask. At home none
+ * is asked for.
+ */
+async function proved(headers) {
+  if (!demo) return headers
+  const res = await fetch(api('api/proof'))
+  if (!res.ok) throw new Error('The Poster Maker isn’t answering. Please try again in a minute.')
+  const { challenge, bits } = await res.json()
+  return { ...headers, 'X-Proof': await solve(challenge, bits) }
+}
+
 /** The headers that say who is asking, added to `headers`. */
 function maker(headers = {}) {
   return {
@@ -242,7 +299,7 @@ async function make(e) {
   el('btn-make').disabled = true
   try {
     setMakerName(el('maker-name').value.trim())
-    const res = await fetch(api('api/posters'), { method: 'POST', headers: maker(), body: form })
+    const res = await fetch(api('api/posters'), { method: 'POST', headers: await proved(maker()), body: form })
     const made = await body(res)
     if (!res.ok) throw new Error(made.error || 'The picture couldn’t be started. Please try again.')
     remember(made.id)
@@ -475,6 +532,15 @@ export async function start() {
     for (const field of ['title', 'tagline', 'credit', 'about']) {
       el(field).maxLength = choices.limits[field]
       if (el(`words-${field}`)) el(`words-${field}`).maxLength = choices.limits[field]
+    }
+    visiting(choices.demo)
+    // A visitor from outside is told how long what they make is kept; at home there is no limit.
+    for (const p of choices.keeping ? ['form', 'poster'] : []) {
+      const note = document.createElement('div')
+      note.className = 'hint keeping'
+      note.textContent = 'Poster Maker is here to try out. What you make is kept for at least ' +
+        `${choices.keeping.hours} hours and may be removed after that. Until it is deleted, anyone can see it.`
+      el(`panel-${p}`).append(note)
     }
   } catch {
     showError('The Poster Maker isn’t answering. Please reload the page in a minute.')

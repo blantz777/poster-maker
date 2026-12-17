@@ -121,11 +121,36 @@ words or deletes it (`Makers`, the same as Music Maker's). There is no sign-in:
 - A key is the browser's own word: a new key for every poster would slip past the limits per
   maker. So an outside address (the one the proxy saw, the last in `X-Forwarded-For`) starts at
   most `max-per-address-per-hour` (12) posters in an hour, whatever keys it sends. The count is in
-  memory, so a restart forgets it. At `max-posters` the wall still refuses everyone until
-  someone deletes: no one's poster is dropped to make room for another maker's.
+  memory, so a restart forgets it. At `max-posters` the wall refuses everyone unless an outside
+  picture past its day can give way ("Open for demonstrations"): nothing made at home, and nothing
+  under a day old, is dropped to make room for another maker's.
 
 The proxy has to leave `X-Forwarded-For` on what it passes (Apache's `mod_proxy` adds it by
 default): that header is what tells an outside visitor from the home network.
+
+## Open for demonstrations
+
+From outside the home network Poster Maker is there to try out, not to keep things in
+(poster-maker#5). It works as Music Maker's does:
+
+- **Making is through the demo address.** At `/posters/` an outside visitor looks at the wall;
+  the page hides the wizard and points to `/demo/posters/`. Apache passes that on to the same app
+  with the header `X-Demo`, and removes the header from everything else it receives
+  (`cluster-build/ops/apache/demo.conf`). A picture asked for from outside without it is refused.
+- **A day's share.** All outside visitors together start `demo.per-day` (40) pictures a day,
+  counted in `demo-day` beside the makers' folder. 0 closes making from outside.
+- **A moment of work.** Before a picture from outside the page asks `GET /api/proof` for a
+  challenge, finds a number whose SHA-256 with it starts with `demo.proof-bits` (18) zero bits,
+  and sends it as `X-Proof`. Good once, for ten minutes.
+- **Kept a day for sure.** An outside picture is safe for `keep.safe-hours` (24). After that it
+  gives way, oldest first, when the wall is full and a new one needs the room, and it goes after
+  `keep.longest-days` (7) in any case (`Shelf`, every hour).
+- **The page says so**, on the wizard and under a finished picture: how long it is kept, and that
+  anyone can see it until it is deleted (a picture kept off the wall is still open to anyone with
+  its link).
+
+None of this applies to the home network, and what is made there (and everything made before
+2026-12-16) is kept until someone deletes it.
 
 ## API
 
@@ -154,6 +179,10 @@ default): that header is what tells an outside visitor from the home network.
 | `max-per-address-per-hour` | 12 | how many posters one outside address may start in an hour, whatever keys it sends |
 | `makers-dir` | `~/ai-env/poster-maker/makers` | who made what (`<id>.json`: the key's hash and the name) |
 | `max-per-maker` | 10 | how many posters one maker keeps |
+| `keep.safe-hours`, `keep.longest-days` | 24, 7 | how long an outside picture is guaranteed, and kept at most |
+| `demo.per-day` | 40 | how many pictures all outside visitors start in a day; 0 closes it |
+| `demo.proof-bits` | 18 | the browser's work before a picture from outside; 0 asks for none |
+| `demo.link` | `../demo/posters/` | where the plain address sends a visitor who wants to make something |
 | `max-photo-bytes` | 10485760 | the largest photo (also `spring.servlet.multipart.*`) |
 | `max-photo-pixels` | 50000000 | the most pixels (width × height) a photo may declare, read from its header before decoding |
 
@@ -182,6 +211,8 @@ src/main/java/com/lantz/postermaker/
   Shared                beans from com.lantz:app-commons: Makers (who made each poster) and the
                         GuardedFetcher (a photo from a web link, public addresses only)
   PosterStore, Poster   posters on disk
+  Shelf, Keep           how long an outside picture is kept, and the hourly sweep
+  DemoGate, DemoUse     the demo address, the day's share and the browser's work
   PosterController      the API
   ColourController      the answer to a page to colour
 frontend/               the page (plain JavaScript, Vite, Vitest)

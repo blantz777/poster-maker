@@ -23,6 +23,9 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 .hidden { display: none !important; }
+/* A visitor from outside at the plain address only looks: making is on the demo page. */
+.view-only #poster-form, .view-only #btn-again, .view-only #words-form { display: none !important; }
+.demo-note a { color: inherit; font-weight: 600; }
 
 /* ── Header ── */
 .header {
