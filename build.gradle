@@ -38,6 +38,8 @@ dependencies {
 
 appConventions {
     coverageExcludes = ['**/PosterMakerApplication.class']
+    // The image's heap ceiling, the same as run.sh's (cluster-build#47, #56).
+    containerJvmFlags = ['-Xmx1g', '-XX:+ExitOnOutOfMemoryError']
 }
 
 // ── Poster Maker page (frontend/) ─────────────────────────────────────────────
