@@ -261,3 +261,7 @@ src/main/java/com/lantz/postermaker/
   ColourController      the answer to a page to colour
 frontend/               the page (plain JavaScript, Vite, Vitest)
 ```
+
+## Licence
+
+This project is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). See [LICENSE](LICENSE).

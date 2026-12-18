@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Brian Lantz
+
 // Poster Maker's page: a three-step wizard (the photo, what to make of it, the words), the wait
 // while the picture is painted, the finished poster with its words to change, and the wall of
 // posters made. Everyone sees every poster; only its maker changes or deletes one.
