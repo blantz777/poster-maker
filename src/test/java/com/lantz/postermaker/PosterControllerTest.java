@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.lantz.appcommons.GuardedFetcher;
 import com.lantz.appcommons.Makers;
+import com.lantz.appcommons.SafetyCheck;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -47,11 +48,17 @@ class PosterControllerTest {
   private PosterStore store;
   private Makers makers;
   private PosterController controller;
+  // What reads a visitor's words: fine with everything unless a test says otherwise.
+  private final SafetyCheck reader = mock(SafetyCheck.class);
+  private Safety safety;
 
   @BeforeEach
-  void setUp() {
+  void setUp() throws Exception {
     store = new PosterStore(dir);
     makers = new Makers(makersDir, 2, who::get);
+    when(reader.words(any(String[].class)))
+        .thenReturn(new SafetyCheck.Verdict(SafetyCheck.State.OK, List.of(), ""));
+    safety = Pictures.safety(reader, store, makersDir.resolve("safety"));
     controller =
         new PosterController(
             jobs,
@@ -61,6 +68,7 @@ class PosterControllerTest {
             fetcher,
             Pictures.shelf(store, makers),
             Pictures.demo(),
+            safety,
             Clock.fixed(Pictures.NOW, ZoneOffset.UTC),
             from::get);
   }
@@ -189,7 +197,8 @@ class PosterControllerTest {
             makers,
             fetcher,
             Pictures.shelf(store, makers),
-            Pictures.demo());
+            Pictures.demo(),
+            safety);
     assertThat(
             real.make(
                     photo(PHOTO),
@@ -368,7 +377,8 @@ class PosterControllerTest {
             makers,
             fetcher,
             Pictures.shelf(store, makers),
-            Pictures.demo());
+            Pictures.demo(),
+            safety);
     // 2,001,000 pixels in a file of a few kilobytes.
     final ResponseEntity<Map<String, String>> big =
         strict.make(
@@ -435,6 +445,7 @@ class PosterControllerTest {
             fetcher,
             Pictures.shelf(store, makers),
             Pictures.demo(),
+            safety,
             ticking,
             from::get);
     final String tooMany =
@@ -459,7 +470,9 @@ class PosterControllerTest {
     who.set(BOB);
     now.set(Pictures.NOW.plusSeconds(3601));
     assertThat(start(limited, "T").getStatusCode().value()).isEqualTo(202);
-    verify(jobs, org.mockito.Mockito.times(6)).submit(any(), any(), any());
+    // Five from outside, checked; one from home, not.
+    verify(jobs, org.mockito.Mockito.times(5)).submit(any(), any(), any(), eq(true));
+    verify(jobs, org.mockito.Mockito.times(1)).submit(any(), any(), any());
   }
 
   private ResponseEntity<Map<String, String>> start(final PosterController with, final String title)
@@ -494,7 +507,8 @@ class PosterControllerTest {
             makers,
             fetcher,
             Pictures.shelf(store, makers),
-            Pictures.demo());
+            Pictures.demo(),
+            safety);
     assertProblem(
         roomy.make(
             photo(new byte[(3 << 20) + 1]),
@@ -669,7 +683,7 @@ class PosterControllerTest {
             true);
     assertThat(res.getStatusCode().value()).isEqualTo(202);
     final ArgumentCaptor<Poster> made = ArgumentCaptor.forClass(Poster.class);
-    verify(jobs).submit(made.capture(), any(), any());
+    verify(jobs).submit(made.capture(), any(), any(), eq(true));
     assertThat(made.getValue().unlisted()).isTrue();
     final String id = made.getValue().id();
     store.save(made.getValue(), ART, ART);
@@ -1093,6 +1107,7 @@ class PosterControllerTest {
         fetcher,
         Pictures.shelf(store, makers),
         gate,
+        safety,
         Clock.fixed(Pictures.NOW, ZoneOffset.UTC),
         from::get);
   }
@@ -1200,6 +1215,7 @@ class PosterControllerTest {
             fetcher,
             Pictures.shelf(store, makers),
             gate,
+            safety,
             Clock.fixed(Pictures.NOW, ZoneOffset.UTC),
             from::get);
     who.set(ANN);
@@ -1229,5 +1245,243 @@ class PosterControllerTest {
                 .value())
         .isEqualTo(202);
     verify(gate, org.mockito.Mockito.times(1)).take();
+  }
+
+  // -- Safety (cluster-build#51) ------------------------------------------------------------------
+
+  private static SafetyCheck.Verdict verdict(final SafetyCheck.State state, final String... found) {
+    return new SafetyCheck.Verdict(state, List.of(found), "note");
+  }
+
+  @Test
+  void aVisitorsWordsAreReadBeforeAnythingIsMadeOfThem() throws Exception {
+    who.set(ANN);
+    assertThat(make(photo(PHOTO), "action", " The Title ").getStatusCode().value()).isEqualTo(202);
+    // The words as they will be used: trimmed, in the order title, tagline, credit, wish.
+    verify(reader).words("The Title", "A tagline", "", "On a boat");
+    // The photo and what is painted from it are looked at in the job.
+    verify(jobs).submit(any(), eq(Catalog.style("action").orElseThrow()), eq(PHOTO), eq(true));
+    verify(jobs, never()).submit(any(), any(), any());
+  }
+
+  @Test
+  void wordsThatCantBeUsedStartNothingAndCostNoneOfTheDay() throws Exception {
+    final DemoGate gate = mock(DemoGate.class);
+    final PosterController guarded = behind(gate);
+    who.set(ANN);
+    when(reader.words(any(String[].class)))
+        .thenReturn(verdict(SafetyCheck.State.REFUSED, "sexual"));
+    assertProblem(
+        guarded.make(
+            photo(PHOTO), null, "action", null, 2, null, null, null, "T", null, null, "x", null),
+        Safety.WORDS_REFUSED);
+    when(reader.words(any(String[].class))).thenReturn(verdict(SafetyCheck.State.UNKNOWN));
+    assertProblem(
+        guarded.make(
+            photo(PHOTO), null, "action", null, 2, null, null, null, "T", null, null, "x", null),
+        Safety.WORDS_UNCHECKED);
+    verify(jobs, never()).submit(any(), any(), any());
+    verify(jobs, never()).submit(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    verify(gate, never()).take();
+    assertThat(store.all()).isEmpty();
+    assertThat(safety.record(Pictures.ID)).isEmpty();
+  }
+
+  @Test
+  void theHomeNetworksWordsAndPicturesAreNotChecked() throws Exception {
+    when(reader.words(any(String[].class))).thenReturn(verdict(SafetyCheck.State.REFUSED, "hate"));
+    assertThat(make(photo(PHOTO), "action", "T").getStatusCode().value()).isEqualTo(202);
+    verify(reader, never()).words(any(String[].class));
+    verify(jobs).submit(any(), any(), eq(PHOTO));
+    verify(jobs, never()).submit(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    // Its words change unread too.
+    keep(Pictures.ID, "Kept");
+    assertThat(
+            controller
+                .reword(Pictures.ID, new PosterController.Words("New", "", ""))
+                .getStatusCode()
+                .value())
+        .isEqualTo(200);
+    verify(reader, never()).words(any(String[].class));
+  }
+
+  @Test
+  void whoAskedForAPictureIsRecorded() throws Exception {
+    who.set(ANN);
+    final String id = make(photo(PHOTO), "western", "T").getBody().get("id");
+    final com.lantz.appcommons.MakerRecords.Entry entry = safety.record(id).orElseThrow();
+    assertThat(entry.address()).isEqualTo("203.0.113.7");
+    assertThat(entry.maker()).isEqualTo(Makers.hash(ANN.key()));
+    assertThat(entry.what()).isEqualTo("western");
+    assertThat(entry.when()).isEqualTo(Pictures.NOW);
+    // Nothing of it is shown, to anyone.
+    keep(id, "T");
+    assertThat(controller.poster(id).getBody().toString())
+        .doesNotContain("203.0.113.7")
+        .doesNotContain(Makers.hash(ANN.key()));
+  }
+
+  @Test
+  void aVisitorsNewWordsAreReadToo() throws Exception {
+    who.set(ANN);
+    keep(Pictures.ID, "Kept");
+    makers.claim(Pictures.ID);
+    when(reader.words(any(String[].class))).thenReturn(verdict(SafetyCheck.State.REFUSED, "hate"));
+    final ResponseEntity<Map<String, Object>> refused =
+        controller.reword(Pictures.ID, new PosterController.Words(" New ", " tag ", " by "));
+    assertThat(refused.getStatusCode().value()).isEqualTo(400);
+    assertThat(refused.getBody()).isEqualTo(Map.of("error", Safety.WORDS_REFUSED));
+    verify(reader).words("New", "tag", "by");
+    assertThat(store.find(Pictures.ID).orElseThrow().title()).isEqualTo("Kept");
+    when(reader.words(any(String[].class))).thenReturn(verdict(SafetyCheck.State.OK));
+    assertThat(
+            controller
+                .reword(Pictures.ID, new PosterController.Words("New", "", ""))
+                .getStatusCode()
+                .value())
+        .isEqualTo(200);
+    assertThat(store.find(Pictures.ID).orElseThrow().title()).isEqualTo("New");
+  }
+
+  @Test
+  void aReportedPictureIsHiddenAtOnceFromEveryoneButTheOwner() throws Exception {
+    keep(Pictures.ID, "Kept");
+    who.set(BOB);
+    makers.claim(Pictures.ID);
+    who.set(ANN);
+    assertThat(controller.report("nope", null).getStatusCode().value()).isEqualTo(404);
+    final ResponseEntity<Map<String, String>> done =
+        controller.report(Pictures.ID, new PosterController.Complaint(" that is \n me "));
+    assertThat(done.getStatusCode().value()).isEqualTo(204);
+    assertThat(safety.reports())
+        .extracting("id", "address", "reason", "when")
+        .containsExactly(tuple(Pictures.ID, "203.0.113.7", "that is me", Pictures.NOW));
+
+    // Gone for the visitor who reported it, and for its maker.
+    for (final Makers.Visitor visitor : List.of(ANN, BOB)) {
+      who.set(visitor);
+      assertThat(controller.posters()).isEmpty();
+      assertThat(controller.poster(Pictures.ID).getStatusCode().value()).isEqualTo(404);
+      assertThat(controller.image(Pictures.ID).getStatusCode().value()).isEqualTo(404);
+      assertThat(
+              controller
+                  .reword(Pictures.ID, new PosterController.Words("New", "", ""))
+                  .getStatusCode()
+                  .value())
+          .isEqualTo(404);
+      // Reporting what is already hidden finds nothing.
+      assertThat(controller.report(Pictures.ID, null).getStatusCode().value()).isEqualTo(404);
+    }
+    // The owner still sees it, marked.
+    who.set(HOME);
+    assertThat(controller.posters()).hasSize(1);
+    assertThat(controller.posters().get(0)).containsEntry("reported", true);
+    assertThat(controller.poster(Pictures.ID).getBody()).containsEntry("reported", true);
+    assertThat(controller.image(Pictures.ID).getStatusCode().value()).isEqualTo(200);
+  }
+
+  @Test
+  void aPictureNobodyReportedCarriesNoMark() throws Exception {
+    keep(Pictures.ID, "Kept");
+    assertThat(controller.posters().get(0)).doesNotContainKey("reported");
+  }
+
+  @Test
+  void aReportNeedsNoReasonAndOneAddressReportsOnlySoMany() throws Exception {
+    final String second = "1f8fad5b-d9cb-469f-a165-70867728950e";
+    final String third = "2f8fad5b-d9cb-469f-a165-70867728950e";
+    keep(Pictures.ID, "One");
+    keep(second, "Two");
+    keep(third, "Three");
+    who.set(ANN);
+    assertThat(controller.report(Pictures.ID, null).getStatusCode().value()).isEqualTo(204);
+    assertThat(
+            controller.report(second, new PosterController.Complaint(null)).getStatusCode().value())
+        .isEqualTo(204);
+    assertThat(safety.reports()).extracting("reason").containsOnly("");
+    final ResponseEntity<Map<String, String>> tooMany = controller.report(third, null);
+    assertThat(tooMany.getStatusCode().value()).isEqualTo(429);
+    assertThat(tooMany.getBody())
+        .isEqualTo(
+            Map.of("error", "That's a lot of reports from one place. Please try again later."));
+    assertThat(safety.hidden(third)).isFalse();
+    // Another address still may; the owner is held to no limit.
+    from.set("198.51.100.9");
+    assertThat(controller.report(third, null).getStatusCode().value()).isEqualTo(204);
+    assertThat(safety.hidden(third)).isTrue();
+    who.set(HOME);
+    from.set("203.0.113.7");
+    for (int i = 3; i < 8; i++) {
+      final String id = i + "f8fad5b-d9cb-469f-a165-70867728950e";
+      keep(id, "More");
+      assertThat(controller.report(id, null).getStatusCode().value()).isEqualTo(204);
+    }
+    // A long reason is cut.
+    final String last = "9f8fad5b-d9cb-469f-a165-70867728950e";
+    keep(last, "Last");
+    controller.report(last, new PosterController.Complaint("r".repeat(400)));
+    assertThat(
+            safety.reports().stream()
+                .filter(r -> r.id().equals(last))
+                .findFirst()
+                .orElseThrow()
+                .reason())
+        .isEqualTo("r".repeat(300));
+  }
+
+  @Test
+  void onlyTheOwnerSeesTheReportsAndPutsAPictureBack() throws Exception {
+    who.set(BOB);
+    final String id = make(photo(PHOTO), "action", "Bob's").getBody().get("id");
+    keep(id, "Bob's");
+    from.set("198.51.100.9");
+    who.set(ANN);
+    controller.report(id, new PosterController.Complaint("mine"));
+    assertThat(controller.reports().getStatusCode().value()).isEqualTo(403);
+    assertThat(controller.reports().getBody()).isNull();
+    assertThat(controller.restore(id).getStatusCode().value()).isEqualTo(403);
+    assertThat(safety.hidden(id)).isTrue();
+
+    who.set(HOME);
+    final ResponseEntity<List<Map<String, Object>>> listed = controller.reports();
+    assertThat(listed.getStatusCode().value()).isEqualTo(200);
+    final Map<String, Object> expected = new java.util.LinkedHashMap<>();
+    expected.put("id", id);
+    expected.put("reported", Pictures.NOW.toString());
+    expected.put("from", "198.51.100.9");
+    expected.put("reason", "mine");
+    expected.put("title", "Bob's");
+    expected.put("madeFrom", "203.0.113.7");
+    expected.put("madeAt", Pictures.NOW.toString());
+    expected.put("maker", Makers.hash(BOB.key()));
+    assertThat(listed.getBody()).containsExactly(expected);
+
+    assertThat(controller.restore(id).getStatusCode().value()).isEqualTo(204);
+    assertThat(safety.hidden(id)).isFalse();
+    assertThat(controller.restore(id).getStatusCode().value()).isEqualTo(404);
+    who.set(ANN);
+    assertThat(controller.posters()).hasSize(1);
+  }
+
+  @Test
+  void aReportOfAPictureWithoutARecordOrSinceDeletedIsStillListed() throws Exception {
+    keep(Pictures.ID, "Kept");
+    who.set(ANN);
+    controller.report(Pictures.ID, null);
+    store.delete(Pictures.ID);
+    who.set(HOME);
+    final Map<String, Object> only = controller.reports().getBody().get(0);
+    assertThat(only).containsEntry("title", "").doesNotContainKeys("madeFrom", "madeAt", "maker");
+  }
+
+  @Test
+  void deletingAReportedPictureForgetsItsReport() throws Exception {
+    keep(Pictures.ID, "Kept");
+    who.set(ANN);
+    controller.report(Pictures.ID, null);
+    who.set(HOME);
+    assertThat(controller.delete(Pictures.ID).getStatusCode().value()).isEqualTo(204);
+    assertThat(safety.reports()).isEmpty();
+    assertThat(safety.hidden(Pictures.ID)).isFalse();
   }
 }

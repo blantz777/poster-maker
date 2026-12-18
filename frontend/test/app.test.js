@@ -837,3 +837,120 @@ describe('paths and clocks', () => {
     expect(app.POLL_MS).toBe(3000)
   })
 })
+
+describe('reporting a picture', () => {
+  const open = async (routes = {}, kept = KEPT) => {
+    const page = await boot({ 'GET /api/posters': reply(kept), ...routes })
+    document.querySelectorAll('.wall-poster')[1].click()
+    return page
+  }
+
+  it('says on the first step whose photos may be used and how a picture is removed', async () => {
+    await boot()
+    expect(text('consent')).toContain('Only use a photo of people who agreed to it.')
+    expect(text('consent')).toContain('Report or remove this picture')
+  })
+
+  it('hides it at once, with or without a reason, and says so on the wall page', async () => {
+    const prompt = vi.fn(() => null)
+    vi.stubGlobal('prompt', prompt)
+    const { fetchMock } = await open({ 'POST /api/posters/p2/report': reply(null, { status: 204 }) })
+    // Anyone may report a picture, their own or not.
+    expect(visible('btn-report')).toBe(true)
+    expect(visible('btn-restore')).toBe(false)
+    expect(visible('poster-reported')).toBe(false)
+    $('btn-report').click()
+    await flush()
+    // Cancelled: nothing is sent.
+    expect(prompt).toHaveBeenCalledWith('Why should this picture be removed? You can leave this empty.')
+    expect(calls(fetchMock, 'POST', '/api/posters/p2/report').length).toBe(0)
+    expect(visible('panel-poster')).toBe(true)
+
+    prompt.mockReturnValue('  that is me ')
+    $('btn-report').click()
+    await flush()
+    const sent = calls(fetchMock, 'POST', '/api/posters/p2/report')
+    expect(sent.length).toBe(1)
+    expect(JSON.parse(sent[0][1].body)).toEqual({ reason: 'that is me' })
+    expect(sent[0][1].headers['Content-Type']).toBe('application/json')
+    expect(sent[0][1].headers['X-Maker-Key']).toMatch(/^[0-9a-f]{32}$/)
+    expect(visible('panel-form')).toBe(true)
+    expect(visible('error-box')).toBe(true)
+    expect(text('error-box')).toBe('Thank you. The picture is hidden now, and the owner will look at it.')
+    expect($('error-box').classList.contains('note')).toBe(true)
+    // The wall was read again.
+    expect(calls(fetchMock, 'GET', '/api/posters').length).toBe(2)
+  })
+
+  it('takes an empty reason, and a picture already gone counts as done', async () => {
+    vi.stubGlobal('prompt', vi.fn(() => ''))
+    const { fetchMock } = await open({ 'POST /api/posters/p2/report': reply(null, { status: 404 }) })
+    $('btn-report').click()
+    await flush()
+    expect(JSON.parse(calls(fetchMock, 'POST', '/api/posters/p2/report')[0][1].body)).toEqual({ reason: '' })
+    expect(text('error-box')).toContain('hidden now')
+  })
+
+  it('says why a report didn’t go through, as an error', async () => {
+    vi.stubGlobal('prompt', vi.fn(() => ''))
+    await open({
+      'POST /api/posters/p2/report': [
+        reply({ error: 'That’s a lot of reports from one place.' }, { status: 429 }),
+        reply(null, { status: 429 }),
+        reply(null, { status: 500 }),
+        new TypeError('down'),
+        reply(null, { status: 204 }),
+      ],
+    })
+    const expected = [
+      '⚠ That’s a lot of reports from one place.',
+      '⚠ Please try again later.',
+      '⚠ The picture couldn’t be reported. Please try again.',
+      '⚠ The Poster Maker isn’t answering. Please try again in a minute.',
+    ]
+    for (const message of expected) {
+      $('btn-report').click()
+      await flush()
+      expect(text('error-box')).toBe(message)
+      expect($('error-box').classList.contains('note')).toBe(false)
+      expect(visible('panel-poster')).toBe(true)
+    }
+    // After a note, an error is an error again.
+    $('btn-report').click()
+    await flush()
+    expect($('error-box').classList.contains('note')).toBe(true)
+  })
+
+  it('shows the owner a reported picture marked, to delete or put back', async () => {
+    const kept = [KEPT[0], { ...KEPT[1], mine: true, reported: true }]
+    const { fetchMock } = await open({
+      'DELETE /api/posters/p2/report': [reply(null, { status: 500 }), new TypeError('down'), reply(null, { status: 204 })],
+    }, kept)
+    const marks = [...document.querySelectorAll('.wall-poster')].map(b => [...b.querySelectorAll('small')].map(m => m.textContent))
+    expect(marks).toEqual([[], ['by Bo <b>', 'reported']])
+    expect(visible('btn-report')).toBe(false)
+    expect(visible('poster-reported')).toBe(true)
+    expect(visible('btn-restore')).toBe(true)
+    expect(visible('btn-delete')).toBe(true)
+    for (let i = 0; i < 2; i++) {
+      $('btn-restore').click()
+      await flush()
+      expect(text('error-box')).toBe('⚠ The picture couldn’t be put back. Please try again.')
+      expect(visible('btn-restore')).toBe(true)
+    }
+    $('btn-restore').click()
+    await flush()
+    expect(calls(fetchMock, 'DELETE', '/api/posters/p2/report').length).toBe(3)
+    expect(visible('btn-restore')).toBe(false)
+    expect(visible('poster-reported')).toBe(false)
+    expect(visible('btn-report')).toBe(true)
+    expect(visible('error-box')).toBe(false)
+  })
+
+  it('counts a report already cleared as put back', async () => {
+    await open({ 'DELETE /api/posters/p2/report': reply(null, { status: 404 }) }, [KEPT[0], { ...KEPT[1], reported: true }])
+    $('btn-restore').click()
+    await flush()
+    expect(visible('btn-restore')).toBe(false)
+  })
+})

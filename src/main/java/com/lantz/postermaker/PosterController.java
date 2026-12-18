@@ -51,6 +51,7 @@ public class PosterController {
   private final GuardedFetcher fetcher;
   private final Shelf shelf;
   private final DemoGate demo;
+  private final Safety safety;
   private final Clock clock;
   private final AddressLimiter perAddress;
   private final Supplier<String> address;
@@ -63,7 +64,8 @@ public class PosterController {
       final Makers makers,
       final GuardedFetcher fetcher,
       final Shelf shelf,
-      final DemoGate demo) {
+      final DemoGate demo,
+      final Safety safety) {
     this(
         jobs,
         store,
@@ -72,6 +74,7 @@ public class PosterController {
         fetcher,
         shelf,
         demo,
+        safety,
         Clock.systemUTC(),
         PosterController::caller);
   }
@@ -84,6 +87,7 @@ public class PosterController {
       final GuardedFetcher fetcher,
       final Shelf shelf,
       final DemoGate demo,
+      final Safety safety,
       final Clock clock,
       final Supplier<String> address) {
     this.perAddress =
@@ -96,6 +100,7 @@ public class PosterController {
     this.fetcher = fetcher;
     this.shelf = shelf;
     this.demo = demo;
+    this.safety = safety;
     this.clock = clock;
   }
 
@@ -285,6 +290,15 @@ public class PosterController {
     if (!makers.admin() && !perAddress.allow(address.get())) {
       return problem("That's a lot of pictures from one place. Please try again in an hour or so.");
     }
+    // What a visitor from outside typed is read before anything is made of it (cluster-build#51).
+    // After the limits above, so that asking the model costs a moment of work and counts per
+    // address; before the day's share, so that refused words use none of it.
+    final String line = clean(tagline, TAGLINE_MAX);
+    final String foot = clean(credit, CREDIT_MAX);
+    final String wish = clean(about, ABOUT_MAX);
+    final boolean checked = makers.visiting();
+    final String unfit = checked ? safety.words(heading, line, foot, wish) : null;
+    if (unfit != null) return problem(unfit);
     // A maker keeps only so many: their oldest make room, never someone else's.
     for (final String old : makers.past(store.all().stream().map(Poster::id).toList())) {
       shelf.drop(old);
@@ -305,18 +319,22 @@ public class PosterController {
             UUID.randomUUID().toString(),
             chosen.get().id(),
             heading,
-            clean(tagline, TAGLINE_MAX),
-            clean(credit, CREDIT_MAX),
+            line,
+            foot,
             people == null ? 0 : people,
             pet,
             pets,
             Boolean.TRUE.equals(hats),
             years,
-            clean(about, ABOUT_MAX),
+            wish,
             clock.instant(),
             Boolean.TRUE.equals(unlisted));
     makers.claim(poster.id());
-    jobs.submit(poster, chosen.get(), bytes);
+    // Who asked for it, kept for the owner alone and longer than the picture itself.
+    safety.record(poster.id(), address.get(), makers.keyOf(poster.id()), chosen.get().id());
+    // A visitor's photo and what is painted from it are looked at in the job, before it is kept.
+    if (checked) jobs.submit(poster, chosen.get(), bytes, true);
+    else jobs.submit(poster, chosen.get(), bytes);
     return ResponseEntity.accepted().body(Map.of("id", poster.id()));
   }
 
@@ -344,7 +362,7 @@ public class PosterController {
       if (job.get().stage() == PosterJobs.Stage.WAITING) view.put("ahead", jobs.ahead(id));
       return ResponseEntity.ok(view);
     }
-    final Optional<Poster> kept = store.find(id);
+    final Optional<Poster> kept = store.find(id).filter(p -> shown(p.id()));
     if (kept.isEmpty()) return ResponseEntity.notFound().build();
     view.put("stage", PosterJobs.Stage.DONE);
     view.putAll(view(kept.get()));
@@ -359,6 +377,7 @@ public class PosterController {
   public List<Map<String, Object>> posters() {
     return store.all().stream()
         .filter(p -> !p.unlisted() || makers.may(p.id()))
+        .filter(p -> shown(p.id()))
         .map(this::view)
         .toList();
   }
@@ -368,6 +387,7 @@ public class PosterController {
   public ResponseEntity<byte[]> image(@PathVariable final String id) {
     return store
         .sheet(id)
+        .filter(png -> shown(id))
         .map(
             png ->
                 ResponseEntity.ok()
@@ -385,7 +405,7 @@ public class PosterController {
   @PutMapping("/posters/{id}/words")
   public ResponseEntity<Map<String, Object>> reword(
       @PathVariable final String id, @RequestBody final Words words) throws IOException {
-    final Optional<Poster> kept = store.find(id);
+    final Optional<Poster> kept = store.find(id).filter(p -> shown(p.id()));
     final Optional<byte[]> art = store.art(id);
     final Optional<Style> style = kept.flatMap(p -> Catalog.style(p.style()));
     if (kept.isEmpty() || art.isEmpty() || style.isEmpty()) {
@@ -400,6 +420,11 @@ public class PosterController {
         kept.get()
             .worded(
                 heading, clean(words.tagline(), TAGLINE_MAX), clean(words.credit(), CREDIT_MAX));
+    final String unfit =
+        makers.visiting()
+            ? safety.words(changed.title(), changed.tagline(), changed.credit())
+            : null;
+    if (unfit != null) return ResponseEntity.badRequest().body(Map.of("error", unfit));
     store.save(changed, art.get(), Sheet.of(art.get(), style.get(), changed));
     return ResponseEntity.ok(view(changed));
   }
@@ -410,7 +435,88 @@ public class PosterController {
     if (store.find(id).isEmpty()) return ResponseEntity.notFound().build();
     if (!makers.may(id)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     shelf.drop(id);
+    safety.restore(id);
     return ResponseEntity.noContent().build();
+  }
+
+  /**
+   * What a report may say.
+   *
+   * @param reason why; may be missing
+   */
+  public record Complaint(@Nullable String reason) {}
+
+  /**
+   * Reports a picture: "this is me", "this shouldn't be here". Anyone may, with no reason asked; it
+   * is hidden at once from everyone but the owner, who is told and either deletes it or puts it
+   * back.
+   *
+   * @param id the picture's id
+   * @param complaint the reason, if one was given
+   * @return 204; 404 for a picture that isn't there; 429 for too many reports from one address
+   */
+  @PostMapping("/posters/{id}/report")
+  public ResponseEntity<Map<String, String>> report(
+      @PathVariable final String id, @RequestBody(required = false) final Complaint complaint)
+      throws IOException {
+    if (store.find(id).isEmpty() || !shown(id)) return ResponseEntity.notFound().build();
+    if (!makers.admin() && !safety.mayReport(address.get())) {
+      return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+          .body(Map.of("error", "That's a lot of reports from one place. Please try again later."));
+    }
+    safety.report(id, address.get(), complaint == null ? "" : clean(complaint.reason(), 300));
+    return ResponseEntity.noContent().build();
+  }
+
+  /**
+   * Puts a reported picture back on show. The owner only.
+   *
+   * @param id the picture's id
+   * @return 204; 403 for anyone else; 404 when it wasn't reported
+   */
+  @DeleteMapping("/posters/{id}/report")
+  public ResponseEntity<Void> restore(@PathVariable final String id) throws IOException {
+    if (!makers.admin()) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    return safety.restore(id)
+        ? ResponseEntity.noContent().build()
+        : ResponseEntity.notFound().build();
+  }
+
+  /**
+   * The reported pictures, for the owner: each with what was said, where the report came from, and
+   * who asked for the picture while that record is kept.
+   *
+   * @return them, newest first; 403 for anyone but the owner
+   */
+  @GetMapping("/reports")
+  public ResponseEntity<List<Map<String, Object>>> reports() {
+    if (!makers.admin()) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    return ResponseEntity.ok(
+        safety.reports().stream()
+            .map(
+                r -> {
+                  final Map<String, Object> view = new LinkedHashMap<>();
+                  view.put("id", r.id());
+                  view.put("reported", r.when().toString());
+                  view.put("from", r.address());
+                  view.put("reason", r.reason());
+                  view.put("title", store.find(r.id()).map(Poster::title).orElse(""));
+                  safety
+                      .record(r.id())
+                      .ifPresent(
+                          e -> {
+                            view.put("madeFrom", e.address());
+                            view.put("madeAt", e.when().toString());
+                            view.put("maker", e.maker());
+                          });
+                  return view;
+                })
+            .toList());
+  }
+
+  /** Whether the visitor may see a picture: a reported one is the owner's alone to look at. */
+  private boolean shown(final String id) {
+    return makers.admin() || !safety.hidden(id);
   }
 
   /**
@@ -429,6 +535,8 @@ public class PosterController {
     view.put("by", makers.by(poster.id()));
     view.put("mine", makers.may(poster.id()));
     view.put("unlisted", poster.unlisted());
+    // Only the owner is ever shown a reported picture.
+    if (safety.hidden(poster.id())) view.put("reported", true);
     return view;
   }
 

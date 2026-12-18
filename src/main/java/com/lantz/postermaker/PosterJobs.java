@@ -54,17 +54,31 @@ public class PosterJobs {
 
   private final ArtClient art;
   private final PosterStore store;
+  private final @Nullable Safety safety;
   private final ExecutorService worker;
   private final Map<String, Job> jobs = new ConcurrentHashMap<>();
 
   @Autowired
-  public PosterJobs(final ArtClient art, final PosterStore store) {
-    this(art, store, Executors.newSingleThreadExecutor(r -> new Thread(r, "poster-painter")));
+  public PosterJobs(final ArtClient art, final PosterStore store, final Safety safety) {
+    this(
+        art,
+        store,
+        safety,
+        Executors.newSingleThreadExecutor(r -> new Thread(r, "poster-painter")));
   }
 
   PosterJobs(final ArtClient art, final PosterStore store, final ExecutorService worker) {
+    this(art, store, null, worker);
+  }
+
+  PosterJobs(
+      final ArtClient art,
+      final PosterStore store,
+      final @Nullable Safety safety,
+      final ExecutorService worker) {
     this.art = art;
     this.store = store;
+    this.safety = safety;
     this.worker = worker;
   }
 
@@ -73,11 +87,25 @@ public class PosterJobs {
    * (black and white, a puzzle) doesn't wait for the painter: it is made before this returns.
    */
   public void submit(final Poster poster, final Style style, final byte[] photo) {
+    submit(poster, style, photo, false);
+  }
+
+  /**
+   * Puts a poster in line, as {@link #submit(Poster, Style, byte[])} does. A checked one is a
+   * visitor's from outside: its photo is looked at before anything is made of it and every painted
+   * picture before it is kept ({@link Safety}), and since a look can take a while, it always waits
+   * in line, whatever its kind.
+   *
+   * @param checked whether the photo and the result are checked
+   */
+  public void submit(
+      final Poster poster, final Style style, final byte[] photo, final boolean checked) {
     jobs.put(poster.id(), new Job(Stage.WAITING, null));
-    if (Catalog.kind(style).painted()) {
-      worker.execute(() -> make(poster, style, photo));
+    final Safety look = checked ? safety : null;
+    if (look != null || Catalog.kind(style).painted()) {
+      worker.execute(() -> make(poster, style, photo, look));
     } else {
-      make(poster, style, photo);
+      make(poster, style, photo, look);
     }
   }
 
@@ -104,28 +132,33 @@ public class PosterJobs {
     return get(id).filter(j -> j.stage() == Stage.WAITING).isPresent() ? waiting() - 1 : 0;
   }
 
-  private void make(final Poster poster, final Style style, final byte[] photo) {
+  private void make(
+      final Poster poster, final Style style, final byte[] photo, final @Nullable Safety look) {
     jobs.put(poster.id(), new Job(Stage.PAINTING, null));
     final long start = System.nanoTime();
     try {
+      if (look != null) look.photo(photo);
       final Kind kind = Catalog.kind(style);
       final byte[] painted =
           switch (kind.id()) {
-            case Kind.STRIP -> strip(poster, photo);
-            case Kind.AGES -> ages(poster, photo);
+            case Kind.STRIP -> strip(poster, photo, look);
+            case Kind.AGES -> ages(poster, photo, look);
             default ->
                 kind.painted()
-                    ? art.paint(
-                        Catalog.prompt(
-                            style,
-                            poster.people(),
-                            poster.pet(),
-                            poster.animals(),
-                            poster.hats(),
-                            poster.about(),
-                            poster.age()),
-                        photo,
-                        kind.wide())
+                    ? seen(
+                        look,
+                        art.paint(
+                            Catalog.prompt(
+                                style,
+                                poster.people(),
+                                poster.pet(),
+                                poster.animals(),
+                                poster.hats(),
+                                poster.about(),
+                                poster.age()),
+                            photo,
+                            kind.wide()))
+                    // The photo itself with an effect: it was looked at above.
                     : Effects.apply(kind.id(), photo, art.longSide(), poster.id().hashCode());
           };
       store.save(poster, painted, Sheet.of(painted, style, poster));
@@ -135,6 +168,10 @@ public class PosterJobs {
           poster.id(),
           style.id(),
           (System.nanoTime() - start) / 1_000_000_000L);
+    } catch (Safety.Refused e) {
+      // The photo or what was painted from it can't be shown: nothing is kept, the maker is told.
+      log.warn("Poster {} refused -- {}", poster.id(), e.getMessage());
+      jobs.put(poster.id(), new Job(Stage.FAILED, e.getMessage()));
     } catch (IOException | RuntimeException e) {
       // Whatever went wrong, the maker is told and the line moves on.
       fail(poster, e);
@@ -145,28 +182,30 @@ public class PosterJobs {
   }
 
   /** A photo booth strip: one small square painting for each face. */
-  private byte[] strip(final Poster poster, final byte[] photo)
+  private byte[] strip(final Poster poster, final byte[] photo, final @Nullable Safety look)
       throws IOException, InterruptedException {
     final List<byte[]> frames = new ArrayList<>();
     for (final String face : Catalog.FACES) {
       frames.add(
-          art.paint(
-              Catalog.booth(
-                  poster.people(),
-                  poster.pet(),
-                  poster.animals(),
-                  poster.hats(),
-                  poster.about(),
-                  face),
-              photo,
-              FRAME_SIDE,
-              FRAME_SIDE));
+          seen(
+              look,
+              art.paint(
+                  Catalog.booth(
+                      poster.people(),
+                      poster.pet(),
+                      poster.animals(),
+                      poster.hats(),
+                      poster.about(),
+                      face),
+                  photo,
+                  FRAME_SIDE,
+                  FRAME_SIDE)));
     }
     return Montage.strip(frames);
   }
 
   /** A sheet of ages: the photo, then the same people painted older three times. */
-  private byte[] ages(final Poster poster, final byte[] photo)
+  private byte[] ages(final Poster poster, final byte[] photo, final @Nullable Safety look)
       throws IOException, InterruptedException {
     final List<BufferedImage> pictures = new ArrayList<>();
     final List<String> labels = new ArrayList<>();
@@ -175,15 +214,24 @@ public class PosterJobs {
     for (final int age : Catalog.later(poster.age())) {
       pictures.add(
           Montage.read(
-              art.paint(
-                  Catalog.aged(
-                      poster.people(), poster.pet(), poster.animals(), age, poster.about()),
-                  photo,
-                  PANEL_WIDTH,
-                  PANEL_HEIGHT)));
+              seen(
+                  look,
+                  art.paint(
+                      Catalog.aged(
+                          poster.people(), poster.pet(), poster.animals(), age, poster.about()),
+                      photo,
+                      PANEL_WIDTH,
+                      PANEL_HEIGHT))));
       labels.add("About " + age);
     }
     return Montage.ages(pictures, labels);
+  }
+
+  /** A painted picture, looked at first when its maker's pictures are checked. */
+  private static byte[] seen(final @Nullable Safety look, final byte[] painted)
+      throws Safety.Refused, InterruptedException {
+    if (look != null) look.result(painted);
+    return painted;
   }
 
   private void fail(final Poster poster, final Exception e) {

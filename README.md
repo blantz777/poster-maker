@@ -130,6 +130,38 @@ words or deletes it (`Makers`, the same as Music Maker's). There is no sign-in:
 The proxy has to leave `X-Forwarded-For` on what it passes (Apache's `mod_proxy` adds it by
 default): its last entry is the visitor's address, which the limit per address counts by.
 
+## What may be made, and getting a picture removed
+
+Since cluster-build#51 (`Safety`, on app-commons' `SafetyCheck`, `Reports` and `MakerRecords`):
+
+- **Checked.** What a visitor from outside the home network sends is checked before it is used:
+  the words (title, tagline, credit, the wish; also new words for a kept picture) by the router's
+  `fast` model as the request comes in, the photo and every picture painted from it by the
+  router's `vision` model in the line. Sexual content, graphic violence, hate, and anything that
+  puts a child at risk are refused, with a sentence saying so; a refusal costs none of the day's
+  share. A check that can't be made (the router or the model is down) refuses too. The pictures
+  the app makes from the photo itself (black and white, negative, puzzle) are covered by the
+  photo's check. The home network isn't checked. Each check is a few seconds (words 1 to 2,
+  a picture 2 to 5), longer when the vision model is busy reviewing.
+- **Said on the page.** The first step says that pictures are shared, that only photos of people
+  who agreed may be used, and how to get a picture removed.
+- **Reported.** Anyone may report any picture ("Report or remove this picture", a reason is
+  optional). It is hidden at once from everyone but the owner (the home network): off the wall,
+  and its address, image and answer page answer 404. The owner sees it marked "reported" and
+  deletes it or puts it back. One outside address reports 10 an hour. Each report is counted
+  (`creations_reported_total{app="poster-maker"}`), and Grafana's "Creation reported" alert mails
+  the owner (`cluster-build/ops/monitoring/grafana/alerts.py`).
+- **Recorded.** For each picture asked for: its id, the time, the address it came from, the
+  maker's hashed key and the kind, one line in `safety.records-file`, kept 30 days and served by
+  no page except the owner's list of reports. Refusals are counted
+  (`creations_refused_total{app, what, why}`) and logged with what was found, never with the
+  visitor's words.
+
+What it does not do: the checking models are general ones, not a dedicated image-safety
+classifier, and no one has measured how well the vision model catches nudity in a photograph
+(it flagged a drawn hate symbol and passed ordinary pictures in `SafetyCheckLiveTest`). The report
+link is the backstop.
+
 ## Open for demonstrations
 
 From outside the home network Poster Maker is there to try out, not to keep things in
@@ -166,6 +198,9 @@ None of this applies to the home network, and what is made there (and everything
 | `GET /api/posters/{id}/answer` | a page to colour by number, coloured in, PNG; 404 for any other kind |
 | `PUT /api/posters/{id}/words` | `{title, tagline?, credit?}`: letters the same picture again; 403 unless its maker or the owner |
 | `DELETE /api/posters/{id}` | removes it; 403 unless its maker or the owner |
+| `POST /api/posters/{id}/report` | `{reason?}`: hides it at once, 204; 404 when it isn't there or is hidden already; 429 past an address's hourly reports |
+| `DELETE /api/posters/{id}/report` | the owner puts it back; 403 for anyone else |
+| `GET /api/reports` | the owner's list: each report (`id`, `reported`, `from`, `reason`), the picture's `title`, and who made it when still recorded (`madeFrom`, `madeAt`, `maker`); 403 for anyone else |
 
 ## Settings (`poster-maker.*`)
 
@@ -185,6 +220,12 @@ None of this applies to the home network, and what is made there (and everything
 | `demo.per-day` | 40 | how many pictures all outside visitors start in a day; 0 closes it |
 | `demo.proof-bits` | 18 | the browser's work before a picture from outside; 0 asks for none |
 | `demo.link` | `../demo/posters/` | where the plain address sends a visitor who wants to make something |
+| `safety.enabled` | true | false makes no checks; reports and records work all the same |
+| `safety.url` | `${cluster.router.url}/v1/chat/completions` | where the checks are asked |
+| `safety.words-timeout-seconds`, `safety.picture-timeout-seconds` | 30, 300 | the wait for one check; past it the check counts as not made |
+| `safety.reports-dir` | `~/ai-env/poster-maker/reports` | the reported pictures (`<id>.json`) |
+| `safety.records-file`, `safety.record-days` | `~/ai-env/poster-maker/records/records.jsonl`, 30 | who made what, and for how many days |
+| `safety.reports-per-address-per-hour` | 10 | how many pictures one outside address may report in an hour |
 | `max-photo-bytes` | 10485760 | the largest photo (also `spring.servlet.multipart.*`) |
 | `max-photo-pixels` | 50000000 | the most pixels (width × height) a photo may declare, read from its header before decoding |
 
@@ -210,6 +251,7 @@ src/main/java/com/lantz/postermaker/
   ArtClient             the router's /v1/images/art
   Lettering             the words, drawn on the painted picture
   PosterJobs            the line: paint, letter, keep
+  Safety, SafetyUse     what may be made (the checks), reports, and the record of who made what
   Shared                beans from com.lantz:app-commons: Makers (who made each poster) and the
                         GuardedFetcher (a photo from a web link, public addresses only)
   PosterStore, Poster   posters on disk

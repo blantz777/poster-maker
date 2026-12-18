@@ -62,4 +62,29 @@ final class Pictures {
   static PosterMakerProperties props(final String url, final String dir) {
     return new PosterMakerProperties(url, 5, 320, 480, dir, 3, 2, 1, 3, 4096, 1_000_000);
   }
+
+  /** Safety that looks at no picture and reads no words: everything passes. */
+  static Safety safety(final PosterStore store, final java.nio.file.Path dir) {
+    return safety(null, store, dir);
+  }
+
+  /**
+   * Safety whose words are read by {@code reader}, with its reports and records under {@code dir};
+   * two reports an hour from one address, the time fixed at NOW.
+   */
+  static Safety safety(
+      final com.lantz.appcommons.SafetyCheck reader,
+      final PosterStore store,
+      final java.nio.file.Path dir) {
+    final java.time.Clock clock = java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC);
+    return new Safety(
+        null,
+        reader,
+        new com.lantz.appcommons.Reports(dir.resolve("reports"), clock),
+        new com.lantz.appcommons.MakerRecords(
+            dir.resolve("records.jsonl"), java.time.Duration.ofDays(30), clock),
+        store,
+        2,
+        clock);
+  }
 }

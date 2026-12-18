@@ -159,7 +159,7 @@ class PosterJobsTest {
     new PosterJobs(art, new PosterStore(dir), worker).stop();
     verify(worker).shutdownNow();
     // The real worker starts and stops too.
-    new PosterJobs(art, new PosterStore(dir)).stop();
+    new PosterJobs(art, new PosterStore(dir), Pictures.safety(new PosterStore(dir), dir)).stop();
   }
 
   @Test
@@ -298,7 +298,8 @@ class PosterJobsTest {
               painter.complete(Thread.currentThread().getName());
               return ART;
             });
-    final PosterJobs jobs = new PosterJobs(art, new PosterStore(dir));
+    final PosterJobs jobs =
+        new PosterJobs(art, new PosterStore(dir), Pictures.safety(new PosterStore(dir), dir));
     try {
       jobs.submit(Pictures.poster("T", "", ""), style, PHOTO);
       assertThat(painter.get(20, java.util.concurrent.TimeUnit.SECONDS))
@@ -306,5 +307,128 @@ class PosterJobsTest {
     } finally {
       jobs.stop();
     }
+  }
+
+  // -- Checked pictures: a visitor's from outside (cluster-build#51) ------------------------------
+
+  private final Safety safety = mock(Safety.class);
+
+  private PosterJobs checking(
+      final PosterStore store, final java.util.concurrent.ExecutorService worker) {
+    return new PosterJobs(art, store, safety, worker);
+  }
+
+  @Test
+  void aCheckedPhotoIsLookedAtBeforeAnythingIsPaintedAndTheResultBeforeItIsKept() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    when(art.paint(any(), any(), anyBoolean())).thenReturn(ART);
+    final PosterJobs jobs = checking(store, new DirectExecutorService());
+    jobs.submit(Pictures.poster("T", "", ""), style, PHOTO, true);
+    final org.mockito.InOrder order = org.mockito.Mockito.inOrder(safety, art);
+    order.verify(safety).photo(PHOTO);
+    order.verify(art).paint(any(), any(), anyBoolean());
+    order.verify(safety).result(ART);
+    assertThat(store.find(Pictures.ID)).isPresent();
+    assertThat(jobs.get(Pictures.ID)).isEmpty();
+  }
+
+  @Test
+  void aRefusedPhotoIsNeverPainted() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    org.mockito.Mockito.doThrow(new Safety.Refused(Safety.PHOTO_REFUSED)).when(safety).photo(any());
+    final PosterJobs jobs = checking(store, new DirectExecutorService());
+    jobs.submit(Pictures.poster("T", "", ""), style, PHOTO, true);
+    assertThat(jobs.get(Pictures.ID))
+        .contains(new PosterJobs.Job(PosterJobs.Stage.FAILED, Safety.PHOTO_REFUSED));
+    verify(art, org.mockito.Mockito.never()).paint(any(), any(), anyBoolean());
+    assertThat(store.find(Pictures.ID)).isEmpty();
+    // A refused one no longer counts as waiting.
+    assertThat(jobs.waiting()).isZero();
+  }
+
+  @Test
+  void aRefusedResultIsNotKept() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    when(art.paint(any(), any(), anyBoolean())).thenReturn(ART);
+    org.mockito.Mockito.doThrow(new Safety.Refused(Safety.RESULT_REFUSED))
+        .when(safety)
+        .result(any());
+    final PosterJobs jobs = checking(store, new DirectExecutorService());
+    jobs.submit(Pictures.poster("T", "", ""), style, PHOTO, true);
+    assertThat(jobs.get(Pictures.ID))
+        .contains(new PosterJobs.Job(PosterJobs.Stage.FAILED, Safety.RESULT_REFUSED));
+    assertThat(store.find(Pictures.ID)).isEmpty();
+    assertThat(store.all()).isEmpty();
+  }
+
+  @Test
+  void anUncheckedPictureIsNotLookedAtEvenWhereSafetyIs() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    when(art.paint(any(), any(), anyBoolean())).thenReturn(ART);
+    final PosterJobs jobs = checking(store, new DirectExecutorService());
+    jobs.submit(Pictures.poster("T", "", ""), style, PHOTO, false);
+    jobs.submit(
+        new Poster(SECOND, "action", "T", "", "", 1, "", 0, false, 0, "", Pictures.NOW),
+        style,
+        PHOTO);
+    org.mockito.Mockito.verifyNoInteractions(safety);
+    assertThat(store.all()).hasSize(2);
+  }
+
+  @Test
+  void aCheckedEffectWaitsInLineAndOnlyItsPhotoIsLookedAt() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    final Held held = new Held();
+    final PosterJobs jobs = checking(store, held);
+    when(art.longSide()).thenReturn(40);
+    final byte[] photo = Pictures.png(64, 48);
+    final Style bw = Catalog.style("bw").orElseThrow();
+    jobs.submit(Pictures.poster("T", "", ""), bw, photo, true);
+    // A look can take a while: the request doesn't wait for it.
+    assertThat(jobs.get(Pictures.ID)).contains(new PosterJobs.Job(PosterJobs.Stage.WAITING, null));
+    org.mockito.Mockito.verifyNoInteractions(safety);
+    held.runNext();
+    verify(safety).photo(photo);
+    verify(safety, org.mockito.Mockito.never()).result(any());
+    assertThat(store.find(Pictures.ID)).isPresent();
+    // Unchecked, the same kind is made before submit returns.
+    jobs.submit(
+        new Poster(SECOND, "bw", "T", "", "", 1, "", 0, false, 0, "", Pictures.NOW), bw, photo);
+    assertThat(store.find(SECOND)).isPresent();
+    // Asked to check where there is no safety, it is made as an unchecked one.
+    final PosterJobs bare = new PosterJobs(art, new PosterStore(dir.resolve("bare")), held);
+    bare.submit(Pictures.poster("T", "", ""), bw, photo, true);
+    assertThat(bare.get(Pictures.ID)).isEmpty();
+  }
+
+  @Test
+  void everyFrameOfACheckedStripAndEveryAgeIsLookedAt() throws Exception {
+    final PosterStore store = new PosterStore(dir);
+    final byte[] frame = Pictures.png(64, 64);
+    when(art.paint(
+            any(),
+            any(),
+            org.mockito.ArgumentMatchers.anyInt(),
+            org.mockito.ArgumentMatchers.anyInt()))
+        .thenReturn(frame);
+    when(art.longSide()).thenReturn(64);
+    final PosterJobs jobs = checking(store, new DirectExecutorService());
+    final byte[] photo = Pictures.png(64, 48);
+    jobs.submit(
+        new Poster(Pictures.ID, "strip", "", "", "", 1, "", 0, false, 0, "", Pictures.NOW),
+        Catalog.style("strip").orElseThrow(),
+        photo,
+        true);
+    assertThat(store.find(Pictures.ID)).isPresent();
+    verify(safety, org.mockito.Mockito.times(Catalog.FACES.size())).result(frame);
+    jobs.submit(
+        new Poster(SECOND, "ages", "", "", "", 1, "", 0, false, 30, "", Pictures.NOW),
+        Catalog.style("ages").orElseThrow(),
+        photo,
+        true);
+    assertThat(store.find(SECOND)).isPresent();
+    verify(safety, org.mockito.Mockito.times(Catalog.FACES.size() + Catalog.later(30).size()))
+        .result(frame);
+    verify(safety, org.mockito.Mockito.times(2)).photo(photo);
   }
 }

@@ -156,3 +156,7 @@ input[type="file"] { display: block; width: 100%; font: inherit; margin-bottom: 
 .notice strong { display: block; margin-bottom: 2px; color: var(--text); }
 .check { display: flex; align-items: center; gap: 8px; font-size: 15px; cursor: pointer; }
 .check input { width: auto; margin: 0; }
+
+/* A report is a quiet link, not a button to press by accident. */
+.btn-link { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); text-decoration: underline; cursor: pointer; }
+.error-box.note { background: #eef6ee; border-color: #b9d8b9; color: #2f5d2f; }

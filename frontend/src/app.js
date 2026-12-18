@@ -147,7 +147,15 @@ function panel(name) {
 
 function showError(message) {
   el('error-box').textContent = `⚠ ${message}`
+  el('error-box').classList.remove('hidden', 'note')
+  window.scrollTo(0, 0)
+}
+
+/** Good news in the same place an error would be. */
+function showNote(message) {
+  el('error-box').textContent = message
   el('error-box').classList.remove('hidden')
+  el('error-box').classList.add('note')
   window.scrollTo(0, 0)
 }
 
@@ -400,6 +408,10 @@ function show(poster) {
   el('poster-by').classList.toggle('hidden', !poster.by)
   el('poster-wall').textContent = poster.unlisted ? 'Kept off the wall: only whoever has its link can open it.' : ''
   el('poster-link').href = `${api('./')}?poster=${encodeURIComponent(poster.id)}`
+  // A reported picture is shown to the owner alone, who deletes it or puts it back.
+  el('btn-report').classList.toggle('hidden', Boolean(poster.reported))
+  el('poster-reported').classList.toggle('hidden', !poster.reported)
+  el('btn-restore').classList.toggle('hidden', !poster.reported)
   panel('poster')
 }
 
@@ -453,6 +465,39 @@ async function remove() {
   }
 }
 
+/**
+ * Reports the open picture: "this is me", "this shouldn't be here". No reason is needed. It is
+ * hidden at once, so the page goes back to the wall, which no longer has it.
+ */
+async function report() {
+  const reason = window.prompt('Why should this picture be removed? You can leave this empty.')
+  if (reason === null) return
+  try {
+    const res = await fetch(api(`api/posters/${current.id}/report`), {
+      method: 'POST',
+      headers: maker({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ reason: reason.trim() }),
+    })
+    if (res.status === 429) throw new Error((await body(res)).error || 'Please try again later.')
+    if (!res.ok && res.status !== 404) throw new Error('The picture couldn’t be reported. Please try again.')
+    home()
+    showNote('Thank you. The picture is hidden now, and the owner will look at it.')
+  } catch (err) {
+    showError(err instanceof TypeError ? 'The Poster Maker isn’t answering. Please try again in a minute.' : err.message)
+  }
+}
+
+/** The owner puts a reported picture back on show. */
+async function restore() {
+  try {
+    const res = await fetch(api(`api/posters/${current.id}/report`), { method: 'DELETE', headers: maker() })
+    if (!res.ok && res.status !== 404) throw new Error()
+    show({ ...current, reported: false })
+  } catch {
+    showError('The picture couldn’t be put back. Please try again.')
+  }
+}
+
 // ── The wall ─────────────────────────────────────────────────────────────────
 
 let posters = []
@@ -469,7 +514,7 @@ async function loadWall() {
   el('wall').innerHTML = posters.map(p => `
     <button type="button" class="wall-poster" data-id="${escHtml(p.id)}">
       <img loading="lazy" alt="" src="${escHtml(api(`api/posters/${p.id}/image`))}?v=${encodeURIComponent(p.title + p.tagline + p.credit)}" />
-      <span>${escHtml(name(p))}${p.by ? `<small>by ${escHtml(p.by)}</small>` : ''}${p.unlisted ? '<small>off the wall</small>' : ''}</span>
+      <span>${escHtml(name(p))}${p.by ? `<small>by ${escHtml(p.by)}</small>` : ''}${p.unlisted ? '<small>off the wall</small>' : ''}${p.reported ? '<small>reported</small>' : ''}</span>
     </button>`).join('')
 }
 
@@ -493,6 +538,8 @@ export async function start() {
   el('btn-back-3').addEventListener('click', () => go(2))
   el('maker-name').value = makerName()
   el('btn-delete').addEventListener('click', remove)
+  el('btn-report').addEventListener('click', report)
+  el('btn-restore').addEventListener('click', restore)
   el('styles').addEventListener('click', e => {
     const b = e.target.closest('.choice')
     if (b) choose(b.dataset.id)

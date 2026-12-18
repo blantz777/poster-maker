@@ -49,6 +49,12 @@
           while its picture is made; what stays is the picture. Black and white, negative and the
           puzzle are the photo itself with the effect on it.
         </div>
+        <div class="notice" id="consent">
+          <strong>Only use a photo of people who agreed to it.</strong>
+          Photos, words and the pictures made from them are checked, and what doesn’t belong on a
+          family page is refused. If a picture here shows you and you want it gone, open it and
+          choose “Report or remove this picture”: it is hidden at once.
+        </div>
 
         <label class="field-label" for="photo">A photo, with the faces clear</label>
         <input type="file" id="photo" accept="image/jpeg,image/png" />
@@ -178,6 +184,11 @@
     <div class="hint">
       <span id="poster-wall"></span>
       <a id="poster-link">A link to this picture</a>
+    </div>
+    <div class="hint">
+      <button type="button" class="btn-link" id="btn-report">Report or remove this picture</button>
+      <span class="hidden" id="poster-reported">Reported: hidden from everyone but you.</span>
+      <button type="button" class="btn-outline hidden" id="btn-restore">Put it back on show</button>
     </div>
     <form id="words-form" class="card" autocomplete="off">
       <div class="song-title">Change the words</div>

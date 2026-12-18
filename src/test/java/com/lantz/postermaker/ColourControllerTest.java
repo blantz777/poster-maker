@@ -2,6 +2,7 @@ package com.lantz.postermaker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.lantz.appcommons.Makers;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,13 +16,28 @@ class ColourControllerTest {
 
   @TempDir Path dir;
 
+  private final java.util.concurrent.atomic.AtomicReference<Makers.Visitor> who =
+      new java.util.concurrent.atomic.AtomicReference<>(new Makers.Visitor("", "", false));
+
   private PosterStore store;
+  private Safety safety;
   private ColourController controller;
 
   @BeforeEach
   void setUp() {
-    store = new PosterStore(dir);
-    controller = new ColourController(store);
+    store = new PosterStore(dir.resolve("posters"));
+    safety = Pictures.safety(store, dir.resolve("safety"));
+    controller =
+        new ColourController(store, safety, new Makers(dir.resolve("makers"), 2, who::get));
+  }
+
+  @Test
+  void aReportedPagesAnswerIsTheOwnersAlone() throws Exception {
+    keep(Kind.COLOUR);
+    safety.report(Pictures.ID, "203.0.113.7", "");
+    assertThat(controller.answer(Pictures.ID).getStatusCode().value()).isEqualTo(404);
+    who.set(new Makers.Visitor("", "", true));
+    assertThat(controller.answer(Pictures.ID).getStatusCode().value()).isEqualTo(200);
   }
 
   private void keep(final String style) throws Exception {

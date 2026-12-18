@@ -1,5 +1,6 @@
 package com.lantz.postermaker;
 
+import com.lantz.appcommons.Makers;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Optional;
@@ -20,9 +21,13 @@ public class ColourController {
   static final Duration KEPT = Duration.ofDays(1);
 
   private final PosterStore store;
+  private final Safety safety;
+  private final Makers makers;
 
-  public ColourController(final PosterStore store) {
+  public ColourController(final PosterStore store, final Safety safety, final Makers makers) {
     this.store = store;
+    this.safety = safety;
+    this.makers = makers;
   }
 
   /**
@@ -32,7 +37,12 @@ public class ColourController {
   @GetMapping("/posters/{id}/answer")
   public ResponseEntity<byte[]> answer(@PathVariable final String id) throws IOException {
     final Optional<byte[]> art =
-        store.find(id).filter(p -> Kind.COLOUR.equals(p.style())).flatMap(p -> store.art(id));
+        store
+            .find(id)
+            .filter(p -> Kind.COLOUR.equals(p.style()))
+            // A reported page's answer is hidden with it.
+            .filter(p -> makers.admin() || !safety.hidden(id))
+            .flatMap(p -> store.art(id));
     if (art.isEmpty()) return ResponseEntity.notFound().build();
     return ResponseEntity.ok()
         .contentType(MediaType.IMAGE_PNG)
