@@ -34,7 +34,7 @@ a dog in the photo, "change only the expression" gave a second dog in place of t
 in one, in 3 frames of 12; "change only the person's expression ... while the dog stays as it is"
 gave none in 8. The ages are not always in step: 85 has come out looking older than 95.
 
-Runs on defiant, port 8087. Since 2026-12-14 it is also public, without a sign-in, at
+Runs as a container on `mini1` (since 2026-12-17), port 8087. Since 2026-12-14 it is also public, without a sign-in, at
 `https://www.blantz.net/posters/` (Apache there passes `/posters/` on; the page's paths are
 relative, so nothing is set here).
 
@@ -111,8 +111,9 @@ words or deletes it (`Makers`, the same as Music Maker's). There is no sign-in:
   Delete only for those. The server answers 403 to anyone else.
 - A request from defiant itself (not through the reverse proxy, and not from another machine on
   the home network) is the owner's and may change anything, including posters made before there
-  were makers. To manage the wall, open the page in a browser on defiant, or through a tunnel to
-  it (`ssh -L 8087:localhost:8087 defiant`, then `http://localhost:8087/`). Every other machine at
+  were makers. To manage the wall, open `http://10.0.1.252:8087/` in a browser on defiant: since
+  2026-12-17 the app runs on `mini1`, and defiant counts as the owner through `cluster.web.trusted`
+  (cluster-build#69). Every other machine at
   home is an ordinary visitor (cluster-build#44).
 - A key lives in one browser: another device or a private window is another maker.
 - Each maker keeps their newest `max-per-maker` (10) posters, making one more drops their own
@@ -234,11 +235,10 @@ None of this applies to the home network, and what is made there (and everything
 ```bash
 ./gradlew check            # Spotless, PMD, tests, 95% coverage (Java and the page)
 ./gradlew bootJar && ./run.sh
-./deploy.sh                # checks, builds, releases to ~/ai-env/poster-maker, restarts, smoke test
+../cluster-build/ops/container-deploy.sh poster-maker   # checks, image, mini1, smoke test
 ```
 
-It runs under launchd as the system daemon `com.lantz.poster-maker`; the one-time install steps
-are in `deploy/com.lantz.poster-maker.plist`. `restart.sh` restarts it.
+A container on `mini1` since 2026-12-17 (cluster-build#56): `cluster-build/ops/container-deploy.sh poster-maker` checks, builds the image if it isn't in the registry, starts it and smoke-tests it (`smoke.sh poster-maker`); `--rollback` goes back one image, `--list` shows them. The stack is `cluster-build/ops/containers/mini1/poster-maker/compose.yml`. The original on defiant is stopped; its `deploy.sh`, `restart.sh` and `deploy/` plist stay only until the week-later clean-up, and `deploy.sh` no longer works.
 
 ## Source layout
 
