@@ -494,4 +494,19 @@ class ColourByNumberTest {
     assertThat(ColourByNumber.titleSize(28)).isEqualTo(50f);
     assertThat(ColourByNumber.titleSize(70)).isEqualTo(20f);
   }
+
+  @Test
+  void theSecondStartIsTheFurthestColourNotTheLastOneLooked() {
+    // Every 37th pixel is looked at: black, black, white, black, white. The first start is the
+    // middle one (white); the second must be black, though the last looked at is white.
+    final int[] rgb = new int[37 * 5];
+    java.util.Arrays.fill(rgb, 0xFFFFFF);
+    rgb[0] = 0x000000;
+    rgb[37] = 0x000000;
+    rgb[111] = 0x000000;
+    final int[] label = ColourByNumber.crayons(rgb, new boolean[rgb.length], 2);
+    assertThat(label[0]).isNotEqualTo(label[74]);
+    assertThat(label[111]).isEqualTo(label[0]);
+    assertThat(label[148]).isEqualTo(label[74]);
+  }
 }

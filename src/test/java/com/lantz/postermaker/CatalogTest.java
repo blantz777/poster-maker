@@ -361,4 +361,11 @@ class CatalogTest {
                 + " wear what they wear in the photo, in flat colours.")
         .endsWith(Catalog.NO_WORDS);
   }
+
+  @Test
+  void aPromptWithNoPetsNamesThePeopleHeadsEvenWhenThereAreNone() {
+    final Style style = Catalog.style("western").orElseThrow();
+    assertThat(Catalog.prompt(style, 0, "", 1, false, "", 0)).startsWith("Keep this person's head");
+    assertThat(Catalog.prompt(style, 0, "dog", 1, false, "", 0)).startsWith("Keep the dog");
+  }
 }
