@@ -243,7 +243,7 @@ A container on `mini1` since 2026-12-17 (cluster-build#56): `cluster-build/ops/c
 ## Source layout
 
 ```
-src/main/java/com/lantz/postermaker/
+src/main/java/net/blantz/postermaker/
   Catalog, Kind, Style  the kinds of picture, the poster styles and their prompts
   Effects               black and white, negative, puzzle: made from the photo itself
   Montage               a strip or a sheet of ages from several paintings, and their words
@@ -252,7 +252,7 @@ src/main/java/com/lantz/postermaker/
   Lettering             the words, drawn on the painted picture
   PosterJobs            the line: paint, letter, keep
   Safety, SafetyUse     what may be made (the checks), reports, and the record of who made what
-  Shared                beans from com.lantz:app-commons: Makers (who made each poster) and the
+  Shared                beans from net.blantz:app-commons: Makers (who made each poster) and the
                         GuardedFetcher (a photo from a web link, public addresses only)
   PosterStore, Poster   posters on disk
   Shelf, Keep           how long an outside picture is kept, and the hourly sweep
