@@ -8,16 +8,16 @@
 
   Install (once):
     mkdir -p ~/ai-env/poster-maker && ~/git/ai/poster-maker/deploy.sh    (or copy the jar + run.sh there by hand)
-    sudo cp ~/git/ai/poster-maker/deploy/com.lantz.poster-maker.plist /Library/LaunchDaemons/
-    sudo chown root:wheel /Library/LaunchDaemons/com.lantz.poster-maker.plist
-    sudo chmod 644 /Library/LaunchDaemons/com.lantz.poster-maker.plist
-    sudo launchctl bootstrap system /Library/LaunchDaemons/com.lantz.poster-maker.plist
-  Restart: ~/git/ai/poster-maker/restart.sh   Stop / uninstall: sudo launchctl bootout system/com.lantz.poster-maker
+    sudo cp ~/git/ai/poster-maker/deploy/net.blantz.poster-maker.plist /Library/LaunchDaemons/
+    sudo chown root:wheel /Library/LaunchDaemons/net.blantz.poster-maker.plist
+    sudo chmod 644 /Library/LaunchDaemons/net.blantz.poster-maker.plist
+    sudo launchctl bootstrap system /Library/LaunchDaemons/net.blantz.poster-maker.plist
+  Restart: ~/git/ai/poster-maker/restart.sh   Stop / uninstall: sudo launchctl bootout system/net.blantz.poster-maker
 -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.lantz.poster-maker</string>
+  <string>net.blantz.poster-maker</string>
 
   <key>UserName</key>
   <string>brian</string>

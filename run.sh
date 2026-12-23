@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Brian Lantz
 
 # Starts the Poster Maker in the foreground (launchd supervises it:
-# deploy/com.lantz.poster-maker.plist). Runs the jar next to this script (deployed: ~/ai-env/poster-maker)
+# deploy/net.blantz.poster-maker.plist). Runs the jar next to this script (deployed: ~/ai-env/poster-maker)
 # or build/libs (dev).
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
