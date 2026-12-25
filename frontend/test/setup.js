@@ -25,4 +25,8 @@ const storage = new MemoryStorage()
 Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
 Object.defineProperty(window, 'localStorage', { value: storage, configurable: true })
 
-afterEach(() => storage.clear())
+afterEach(() => {
+  storage.clear()
+  // A picture opened from the wall leaves its id in the address; the next test starts without it.
+  window.history.replaceState(null, '', '/')
+})

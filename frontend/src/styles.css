@@ -159,4 +159,6 @@ input[type="file"] { display: block; width: 100%; font: inherit; margin-bottom: 
 
 /* A report is a quiet link, not a button to press by accident. */
 .btn-link { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); text-decoration: underline; cursor: pointer; }
+/* The way back from a picture, above it: there for everyone, also where nothing can be made. */
+.btn-back { display: block; margin: 0 0 14px; font-size: 15px; color: var(--accent-dark); }
 .error-box.note { background: #eef6ee; border-color: #b9d8b9; color: #2f5d2f; }

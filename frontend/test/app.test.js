@@ -776,6 +776,62 @@ describe('a poster', () => {
   })
 })
 
+describe('the way back from a picture', () => {
+  // jsdom moves through the history on a timer, and the timers here are fake.
+  const moved = async () => {
+    await vi.runAllTimersAsync()
+    await flush()
+  }
+
+  it('is a button on the picture, also for a visitor who can make nothing', async () => {
+    await boot({
+      'GET /api/choices': reply({ ...CHOICES, demo: { open: false, link: '../demo/posters/', left: 5 } }),
+      'GET /api/posters': reply(KEPT),
+    })
+    document.body.classList.remove('view-only')
+    $('wall').click()
+    expect(visible('panel-form')).toBe(true)
+    document.querySelector('.wall-poster[data-id="p1"]').click()
+    expect(visible('panel-poster')).toBe(true)
+    expect($('panel-poster').firstElementChild).toBe($('btn-back'))
+    expect(text('btn-back')).toBe('← Back to the start')
+    expect(window.location.search).toBe('?poster=p1')
+    $('btn-back').click()
+    expect(visible('panel-form')).toBe(true)
+    expect(visible('wall-box')).toBe(true)
+    await moved()
+    expect(window.location.search).toBe('')
+    expect(visible('panel-form')).toBe(true)
+  })
+
+  it('is the browser’s Back button too, and Forward opens the picture again', async () => {
+    const { fetchMock } = await boot({ 'GET /api/posters': reply(KEPT), 'GET /api/posters/p1': reply(DONE) })
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    expect(visible('panel-form')).toBe(true)
+    document.querySelector('.wall-poster[data-id="p1"]').click()
+    window.history.back()
+    await moved()
+    expect(visible('panel-form')).toBe(true)
+    expect(window.location.search).toBe('')
+    expect(calls(fetchMock, 'GET', '/api/posters/p1')).toHaveLength(0)
+    window.history.forward()
+    await moved()
+    expect(visible('panel-poster')).toBe(true)
+    expect($('poster-image').alt).toBe(KEPT[0].title)
+    expect(calls(fetchMock, 'GET', '/api/posters/p1')).toHaveLength(1)
+  })
+
+  it('takes the picture out of the address when it was opened by its link', async () => {
+    window.history.pushState({}, '', '/?poster=p1')
+    await boot({ 'GET /api/posters': reply(KEPT), 'GET /api/posters/p1': reply(DONE) })
+    expect(visible('panel-poster')).toBe(true)
+    $('btn-back').click()
+    expect(visible('panel-form')).toBe(true)
+    expect(window.location.search).toBe('')
+    expect(window.location.pathname).toBe('/')
+  })
+})
+
 describe('off the wall', () => {
   const HIDDEN = { ...DONE, id: 'p9', title: 'Ours', unlisted: true }
 

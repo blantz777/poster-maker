@@ -283,6 +283,11 @@ function pets(n) {
   for (const b of el('animal-count').children) b.classList.toggle('selected', b.dataset.animals === n)
 }
 
+/** The picture the page's address names ("?poster=<id>"), if any. */
+function linked() {
+  return new URLSearchParams(window.location.search).get('poster')
+}
+
 function home() {
   run++
   rest()
@@ -290,6 +295,17 @@ function home() {
   panel('form')
   go(1)
   loadWall()
+  // The address stops naming the picture. One opened from the wall added a step to the browser's
+  // history, which is taken back; one opened by its link has no page before it here.
+  if (window.history.state?.poster) window.history.back()
+  else if (linked()) window.history.replaceState(null, '', api('./'))
+}
+
+/** The browser's Back and Forward: the address says which picture is open, or none. */
+export function moved() {
+  const id = linked()
+  if (id) open(id)
+  else if (current) home()
 }
 
 async function make(e) {
@@ -535,6 +551,7 @@ export async function start() {
   el('poster-form').addEventListener('submit', make)
   el('words-form').addEventListener('submit', reword)
   el('btn-again').addEventListener('click', home)
+  el('btn-back').addEventListener('click', home)
   el('btn-next-1').addEventListener('click', () => go(2))
   el('btn-next-2').addEventListener('click', () => go(3))
   el('btn-back-2').addEventListener('click', () => go(1))
@@ -562,8 +579,12 @@ export async function start() {
   el('wall').addEventListener('click', e => {
     const b = e.target.closest('.wall-poster')
     const poster = b && posters.find(p => p.id === b.dataset.id)
-    if (poster) show(poster)
+    if (!poster) return
+    show(poster)
+    // A step of its own, so the browser's Back button leads back here too.
+    window.history.pushState({ poster: poster.id }, '', `${api('./')}?poster=${encodeURIComponent(poster.id)}`)
   })
+  window.addEventListener('popstate', moved)
   ready()
   go(1)
   try {
@@ -600,6 +621,5 @@ export async function start() {
   const waiting = pending()
   if (waiting) return wait(waiting)
   // A link to one picture ("?poster=<id>") opens it, on the wall or not.
-  const linked = new URLSearchParams(window.location.search).get('poster')
-  if (linked) await open(linked)
+  if (linked()) await open(linked())
 }

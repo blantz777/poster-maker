@@ -34,6 +34,8 @@ export function reply(body, { status = 200 } = {}) {
  * fails), an array of those used in turn (the last one repeats), or a function (url, init) => reply.
  * /api/choices and an empty /api/posters are answered unless a route says otherwise.
  */
+let booted = null
+
 export async function boot(routes = {}) {
   document.body.innerHTML = markup
   const all = { 'GET /api/choices': reply(CHOICES), 'GET /api/posters': reply([]), ...routes }
@@ -54,7 +56,10 @@ export async function boot(routes = {}) {
   URL.createObjectURL = vi.fn(() => 'blob:photo')
   URL.revokeObjectURL = vi.fn()
   vi.resetModules()
+  // Each boot is a page of its own: the one before no longer hears the browser's Back button.
+  if (booted) window.removeEventListener('popstate', booted.moved)
   const app = await import('../src/app.js')
+  booted = app
   await app.start()
   return { app, fetchMock }
 }
