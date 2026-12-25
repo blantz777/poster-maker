@@ -169,7 +169,7 @@ From outside the home network Poster Maker is there to try out, not to keep thin
 (poster-maker#5). It works as Music Maker's does:
 
 - **Making is through the demo address.** At `/posters/` an outside visitor looks at the wall;
-  the page hides the wizard and points to `/demo/posters/`. Apache passes that on to the same app
+  the page hides the wizard, without a word about `/demo/posters/`. Apache passes that on to the same app
   with the header `X-Demo`, and removes the header from everything else it receives
   (`cluster-build/ops/apache/demo.conf`). A picture asked for from outside without it is refused.
 - **A day's share.** All outside visitors together start `demo.per-day` (40) pictures a day,
@@ -220,7 +220,7 @@ None of this applies to the home network, and what is made there (and everything
 | `keep.safe-hours`, `keep.longest-days` | 24, 7 | how long an outside picture is guaranteed, and kept at most |
 | `demo.per-day` | 40 | how many pictures all outside visitors start in a day; 0 closes it |
 | `demo.proof-bits` | 18 | the browser's work before a picture from outside; 0 asks for none |
-| `demo.link` | `../demo/posters/` | where the plain address sends a visitor who wants to make something |
+| `demo.link` | `../demo/posters/` | where the demo address is, as `/api/choices` gives it; the page no longer shows it at the plain address |
 | `safety.enabled` | true | false makes no checks; reports and records work all the same |
 | `safety.url` | `${cluster.router.url}/v1/chat/completions` | where the checks are asked |
 | `safety.words-timeout-seconds`, `safety.picture-timeout-seconds` | 30, 300 | the wait for one check; past it the check counts as not made |

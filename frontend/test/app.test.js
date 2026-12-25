@@ -25,15 +25,15 @@ afterEach(() => {
 })
 
 describe('the form', () => {
-  it('only shows the wall at the plain address from outside, and points to the demo page', async () => {
+  it('only shows the wall at the plain address from outside, and says nothing of the demo page', async () => {
     await boot()
     expect(document.body.classList.contains('view-only')).toBe(false)
     expect(document.querySelector('.demo-note')).toBeNull()
     await boot({ 'GET /api/choices': reply({ ...CHOICES, demo: { open: false, link: '../demo/posters/', left: 5 } }) })
     expect(document.body.classList.contains('view-only')).toBe(true)
-    const note = document.querySelector('#panel-form > .demo-note')
-    expect(note.textContent).toBe('Everything on the wall is yours to look at. To make a picture yourself, open the demo.')
-    expect(note.querySelector('a').getAttribute('href')).toBe('../demo/posters/')
+    expect(document.querySelector('.demo-note')).toBeNull()
+    expect(document.querySelector('a[href="../demo/posters/"]')).toBeNull()
+    expect(document.getElementById('panel-form').textContent).not.toContain('demo')
     document.body.classList.remove('view-only')
   })
 

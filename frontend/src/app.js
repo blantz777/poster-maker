@@ -67,22 +67,19 @@ let demo = null
 /**
  * What a visitor from outside is told about making things (`given` is /api/choices' {open, link,
  * left}; at home there is none). At the plain address nothing is made: the page only shows the
- * wall, and points to the demo page. On the demo page it says so when the day's share is used up.
+ * wall, and says nothing of it (whoever is to make something is given the demo address). On the
+ * demo page it says so when the day's share is used up.
  */
 function visiting(given) {
   demo = given || null
   if (!demo || (demo.open && demo.left > 0)) return
+  if (!demo.open) {
+    document.body.classList.add('view-only')
+    return
+  }
   const note = document.createElement('div')
   note.className = 'hint demo-note'
-  if (demo.open) note.textContent = 'The demo has made all it makes today. Please come back tomorrow.'
-  else {
-    document.body.classList.add('view-only')
-    note.textContent = 'Everything on the wall is yours to look at. To make a picture yourself, '
-    const link = document.createElement('a')
-    link.href = demo.link
-    link.textContent = 'open the demo'
-    note.append(link, '.')
-  }
+  note.textContent = 'The demo has made all it makes today. Please come back tomorrow.'
   el('panel-form').prepend(note)
 }
 
